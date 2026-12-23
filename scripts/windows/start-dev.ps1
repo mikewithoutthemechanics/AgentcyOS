@@ -71,7 +71,7 @@ if (Test-Path (Join-Path $desktopDir "package.json")) {
 
 if ($startDesktop) {
     Write-Host "Launching Desktop (Tauri)..." -ForegroundColor Green
-    $cmd = if (Get-Command pnpm -ErrorAction SilentlyContinue) { "pnpm tauri dev" } else { "npm run tauri dev" }
+    $cmd = "npx tauri dev"
     Start-DevWindow -Title "AgentcyOS Desktop" -WorkingDir $desktopDir -Command $cmd
 }
 
