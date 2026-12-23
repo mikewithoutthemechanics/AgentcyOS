@@ -1,0 +1,44 @@
+:root {
+  --bg: #0c0b0a;
+  --bg-elevated: #161412;
+  --bg-card: #1c1917;
+  --border: #2a2623;
+  --text: #f3ece2;
+  --text-muted: #a8a29e;
+  --accent: #d4b483;
+  --accent-dim: #b8956a;
+  --success: #4ade80;
+  --warning: #fbbf24;
+  --danger: #f87171;
+  --font: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  font-family: var(--font);
+  background: var(--bg);
+  color: var(--text);
+  -webkit-font-smoothing: antialiased;
+  line-height: 1.5;
+}
+
+a {
+  color: var(--accent);
+  text-decoration: none;
+}
+
+button {
+  font-family: inherit;
+  cursor: pointer;
+}
