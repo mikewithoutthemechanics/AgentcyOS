@@ -1,0 +1,39 @@
+# AgentcyOS - Local development infrastructure
+# Used by scripts/windows/setup-dev.ps1 and start-dev.ps1
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: agentcyos-postgres
+    restart: unless-stopped
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_USER: agentcy
+      POSTGRES_PASSWORD: agentcy_dev_password
+      POSTGRES_DB: agentcyos
+    volumes:
+      - agentcyos_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U agentcy -d agentcyos"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: agentcyos-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - agentcyos_redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  agentcyos_pgdata:
+  agentcyos_redis:
