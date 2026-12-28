@@ -1,6 +1,9 @@
 import { useEffect, useState } from "react";
 
-const API_URL = import.meta.env.VITE_API_URL || "http://127.0.0.1:8801";
+// Default to a relative base so requests go through the Vite dev proxy
+// (see vite.config.ts) — this works in the browser preview, on LAN, and
+// locally. Set VITE_API_URL to override (e.g. a deployed API).
+const API_URL = import.meta.env.VITE_API_URL || "";
 
 interface Status {
   status: string;
