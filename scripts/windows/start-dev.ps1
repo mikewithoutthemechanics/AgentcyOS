@@ -36,13 +36,18 @@ function Start-DevWindow {
     Start-Process powershell -ArgumentList "-NoExit", "-ExecutionPolicy", "Bypass", "-Command", $psCommand
 }
 
-# Start API (Go)
+# Start API (Go if installed, otherwise Node local API)
 $apiDir = Join-Path $Root "services\api"
-if (Test-Path (Join-Path $apiDir "go.mod")) {
+$goCmd = Get-Command go -ErrorAction SilentlyContinue
+$nodeApi = Join-Path $Root "scripts\dev-api.mjs"
+if ($goCmd -and (Test-Path (Join-Path $apiDir "go.mod"))) {
     Write-Host "Launching API (Go) on :8801 ..." -ForegroundColor Green
-    Start-DevWindow -Title "AgentcyOS API" -WorkingDir $apiDir -Command "go run ."
+    Start-DevWindow -Title "AgentcyOS API (Go)" -WorkingDir $apiDir -Command "go run ."
+} elseif (Test-Path $nodeApi) {
+    Write-Host "Go not found — launching Node local API on :8801 ..." -ForegroundColor Yellow
+    Start-DevWindow -Title "AgentcyOS API (Node)" -WorkingDir $Root -Command "node scripts\dev-api.mjs"
 } else {
-    Write-Host "services/api not ready yet." -ForegroundColor Gray
+    Write-Host "API entrypoint not found." -ForegroundColor Gray
 }
 
 Start-Sleep -Seconds 1

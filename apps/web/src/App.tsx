@@ -1,265 +1,335 @@
 import { useEffect, useState } from "react";
+import {
+  BrowserRouter,
+  NavLink,
+  Navigate,
+  Route,
+  Routes,
+  useLocation,
+} from "react-router-dom";
+import {
+  BookOpen,
+  Bot,
+  Briefcase,
+  Coins,
+  FileText,
+  Home,
+  Lock,
+  Menu,
+  Plug,
+  Search,
+  Settings,
+  ShieldAlert,
+  X,
+} from "lucide-react";
+import { WorkspaceProvider, useWorkspace } from "./lib/WorkspaceContext";
+import { CommandPalette } from "./components/CommandPalette";
+import { ApprovalDrawer } from "./components/ApprovalModal";
+import { LockScreen } from "./components/LockScreen";
+import { HomeModule } from "./modules/HomeModule";
+import { AgentsModule } from "./modules/AgentsModule";
+import { ProspectsModule } from "./modules/ProspectsModule";
+import { ContentModule } from "./modules/ContentModule";
+import { KnowledgeModule } from "./modules/KnowledgeModule";
+import { ConnectionsModule } from "./modules/ConnectionsModule";
+import { UsageModule } from "./modules/UsageModule";
+import { SettingsModule } from "./modules/SettingsModule";
 
-// Default to a relative base so requests go through the Vite dev proxy
-// (see vite.config.ts) — this works in the browser preview, on LAN, and
-// locally. Set VITE_API_URL to override (e.g. a deployed API).
-const API_URL = import.meta.env.VITE_API_URL || "";
+const NAV_ITEMS = [
+  { to: "/", label: "Home / Command", icon: Home, section: "Command" },
+  { to: "/agents", label: "Agents & Chat", icon: Bot, section: "Command" },
+  { to: "/prospects", label: "Prospects / Funnel", icon: Briefcase, section: "Departments" },
+  { to: "/content", label: "Content Engine", icon: FileText, section: "Departments" },
+  { to: "/knowledge", label: "Brain / Knowledge", icon: BookOpen, section: "Departments" },
+  { to: "/usage", label: "Usage & Billing", icon: Coins, section: "Departments" },
+  { to: "/connections", label: "Connections", icon: Plug, section: "System" },
+  { to: "/settings", label: "Settings", icon: Settings, section: "System" },
+];
 
-interface Status {
-  status: string;
-  service: string;
-  version: string;
-  uptime: string;
-  go: string;
-  platform: string;
-  time: string;
+function Shell() {
+  const { workspace, mode, locked, toasts, lockNow } = useWorkspace();
+  const location = useLocation();
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [approvalsOpen, setApprovalsOpen] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
+
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setPaletteOpen((v) => !v);
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  useEffect(() => {
+    setMobileOpen(false);
+  }, [location.pathname]);
+
+  if (locked) {
+    return <LockScreen />;
+  }
+
+  const pendingApprovals = workspace.approvals.filter(
+    (a) => a.status === "pending"
+  ).length;
+  const openTasks = workspace.tasks.filter((t) => t.status !== "done").length;
+
+  const currentNav =
+    NAV_ITEMS.find((n) =>
+      n.to === "/" ? location.pathname === "/" : location.pathname.startsWith(n.to)
+    ) || NAV_ITEMS[0];
+
+  const sections = ["Command", "Departments", "System"] as const;
+
+  return (
+    <div className="os-shell">
+      {mobileOpen && (
+        <div
+          style={{
+            position: "fixed",
+            inset: 0,
+            background: "rgba(0,0,0,0.5)",
+            zIndex: 45,
+          }}
+          onClick={() => setMobileOpen(false)}
+        />
+      )}
+
+      <aside className={`os-sidebar ${mobileOpen ? "open" : ""}`}>
+        <div>
+          <div className="os-sidebar-brand">
+            <div className="os-brand-left">
+              <div className="os-logo">◈</div>
+              <div>
+                <div className="os-brand-name">AgentcyOS</div>
+                <div className="os-brand-sub">
+                  {workspace.settings.workspaceName} · {workspace.settings.operatorName}
+                </div>
+              </div>
+            </div>
+            <button
+              className="btn btn-ghost btn-sm mobile-menu-btn"
+              onClick={() => setMobileOpen(false)}
+            >
+              <X size={16} />
+            </button>
+          </div>
+
+          <nav className="os-nav">
+            {sections.map((section) => (
+              <div key={section}>
+                <div className="os-nav-section">{section}</div>
+                {NAV_ITEMS.filter((i) => i.section === section).map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <NavLink
+                      key={item.to}
+                      to={item.to}
+                      end={item.to === "/"}
+                      className={({ isActive }) =>
+                        `os-nav-item ${isActive ? "active" : ""}`
+                      }
+                    >
+                      <span className="os-nav-left">
+                        <Icon size={15} />
+                        <span>{item.label}</span>
+                      </span>
+                      {item.to === "/" && openTasks > 0 && (
+                        <span className="pill">{openTasks}</span>
+                      )}
+                      {item.to === "/agents" && pendingApprovals > 0 && (
+                        <span className="pill pill-warn">{pendingApprovals}</span>
+                      )}
+                    </NavLink>
+                  );
+                })}
+              </div>
+            ))}
+          </nav>
+        </div>
+
+        <div className="os-sidebar-footer">
+          <button
+            className="btn"
+            style={{ width: "100%", justifyContent: "space-between" }}
+            onClick={() => setApprovalsOpen(true)}
+          >
+            <span style={{ display: "flex", alignItems: "center", gap: 7 }}>
+              <ShieldAlert
+                size={14}
+                color={pendingApprovals > 0 ? "var(--warning)" : "var(--text-muted)"}
+              />
+              Approvals
+            </span>
+            <span className={`pill ${pendingApprovals > 0 ? "pill-warn" : ""}`}>
+              {pendingApprovals}
+            </span>
+          </button>
+
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              fontSize: 11.5,
+              color: "var(--text-dim)",
+              padding: "2px 4px",
+            }}
+          >
+            <span>
+              {mode === "local-api"
+                ? "● API Live"
+                : mode === "vercel-local"
+                  ? "● Vercel Live"
+                  : mode === "connecting"
+                    ? "○ Connecting…"
+                    : "◐ Offline Store"}
+            </span>
+            <span>v0.2.0</span>
+          </div>
+        </div>
+      </aside>
+
+      <div className="os-main-col">
+        <header className="os-topbar">
+          <div className="os-topbar-left">
+            <button
+              className="btn btn-sm mobile-menu-btn"
+              onClick={() => setMobileOpen(true)}
+            >
+              <Menu size={16} />
+            </button>
+            <span className="os-topbar-title">{currentNav.label}</span>
+          </div>
+
+          <div className="os-topbar-right">
+            <button
+              className="btn btn-sm"
+              onClick={() => setPaletteOpen(true)}
+              title="Command Palette (Ctrl/Cmd + K)"
+            >
+              <Search size={13} />
+              <span>Command</span>
+              <span
+                className="mono"
+                style={{
+                  fontSize: 10.5,
+                  color: "var(--text-dim)",
+                  border: "1px solid var(--border)",
+                  borderRadius: 4,
+                  padding: "0 4px",
+                }}
+              >
+                ⌘K
+              </span>
+            </button>
+
+            <button
+              className={`btn btn-sm ${pendingApprovals > 0 ? "pill-warn" : ""}`}
+              onClick={() => setApprovalsOpen(true)}
+            >
+              <ShieldAlert size={13} />
+              <span>Approvals ({pendingApprovals})</span>
+            </button>
+
+            {workspace.settings.lockEnabled && (
+              <button
+                className="btn btn-sm"
+                onClick={lockNow}
+                title="Lock Workspace"
+              >
+                <Lock size={13} />
+              </button>
+            )}
+          </div>
+        </header>
+
+        <main className="os-content">
+          <Routes>
+            <Route
+              path="/"
+              element={
+                <HomeModule onOpenApprovals={() => setApprovalsOpen(true)} />
+              }
+            />
+            <Route
+              path="/agents"
+              element={
+                <AgentsModule onOpenApprovals={() => setApprovalsOpen(true)} />
+              }
+            />
+            <Route
+              path="/prospects"
+              element={
+                <ProspectsModule
+                  onOpenApprovals={() => setApprovalsOpen(true)}
+                />
+              }
+            />
+            <Route
+              path="/content"
+              element={
+                <ContentModule onOpenApprovals={() => setApprovalsOpen(true)} />
+              }
+            />
+            <Route path="/knowledge" element={<KnowledgeModule />} />
+            <Route path="/connections" element={<ConnectionsModule />} />
+            <Route
+              path="/usage"
+              element={
+                <UsageModule onOpenApprovals={() => setApprovalsOpen(true)} />
+              }
+            />
+            <Route path="/settings" element={<SettingsModule />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </main>
+      </div>
+
+      <CommandPalette
+        open={paletteOpen}
+        onClose={() => setPaletteOpen(false)}
+        onOpenApprovals={() => setApprovalsOpen(true)}
+      />
+
+      <ApprovalDrawer
+        open={approvalsOpen}
+        onClose={() => setApprovalsOpen(false)}
+      />
+
+      <div className="toast-stack">
+        {toasts.map((t) => (
+          <div key={t.id} className="toast">
+            <span
+              style={{
+                width: 8,
+                height: 8,
+                borderRadius: "50%",
+                background:
+                  t.tone === "err"
+                    ? "var(--danger)"
+                    : t.tone === "warn"
+                      ? "var(--warning)"
+                      : "var(--success)",
+              }}
+            />
+            <span>{t.message}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
 }
 
 export default function App() {
-  const [status, setStatus] = useState<Status | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    let cancelled = false;
-
-    async function fetchStatus() {
-      try {
-        const res = await fetch(`${API_URL}/api/v1/status`);
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = await res.json();
-        if (!cancelled) {
-          setStatus(data);
-          setError(null);
-        }
-      } catch (e) {
-        if (!cancelled) {
-          setError(e instanceof Error ? e.message : "Failed to reach API");
-          setStatus(null);
-        }
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    }
-
-    fetchStatus();
-    const id = setInterval(fetchStatus, 5000);
-    return () => {
-      cancelled = true;
-      clearInterval(id);
-    };
-  }, []);
-
   return (
-    <div style={styles.shell}>
-      <header style={styles.header}>
-        <div style={styles.brand}>
-          <span style={styles.logo}>◈</span>
-          <span style={styles.title}>AgentcyOS</span>
-        </div>
-        <div style={styles.badge}>
-          {loading ? "Connecting…" : error ? "API offline" : "Live"}
-        </div>
-      </header>
-
-      <main style={styles.main}>
-        <section style={styles.hero}>
-          <h1 style={styles.h1}>Command Center</h1>
-          <p style={styles.sub}>
-            Single-operator AI business OS for Agentcy. Local-first. Windows-ready.
-          </p>
-        </section>
-
-        <section style={styles.grid}>
-          <Card title="API Status">
-            {loading && <p style={styles.muted}>Checking…</p>}
-            {error && (
-              <div>
-                <p style={{ color: "var(--danger)", marginBottom: 8 }}>{error}</p>
-                <p style={styles.muted}>
-                  Start the API with{" "}
-                  <code style={styles.code}>go run .</code> in{" "}
-                  <code style={styles.code}>services/api</code>
-                </p>
-              </div>
-            )}
-            {status && (
-              <dl style={styles.dl}>
-                <div>
-                  <dt>Status</dt>
-                  <dd style={{ color: "var(--success)" }}>{status.status}</dd>
-                </div>
-                <div>
-                  <dt>Version</dt>
-                  <dd>{status.version}</dd>
-                </div>
-                <div>
-                  <dt>Uptime</dt>
-                  <dd>{status.uptime}</dd>
-                </div>
-                <div>
-                  <dt>Runtime</dt>
-                  <dd>
-                    {status.go} · {status.platform}
-                  </dd>
-                </div>
-              </dl>
-            )}
-          </Card>
-
-          <Card title="Next Modules">
-            <ul style={styles.list}>
-              <li>Home / Daily operating picture</li>
-              <li>Agents & Chat</li>
-              <li>Prospects / Funnel</li>
-              <li>Brain / Knowledge</li>
-              <li>Connections</li>
-            </ul>
-          </Card>
-
-          <Card title="Stack">
-            <ul style={styles.list}>
-              <li>Tauri 2 (desktop shell)</li>
-              <li>React 19 + Vite</li>
-              <li>Go + Chi</li>
-              <li>Postgres 16 + pgvector</li>
-              <li>Redis</li>
-            </ul>
-          </Card>
-        </section>
-      </main>
-
-      <footer style={styles.footer}>
-        <span>AgentcyOS v0.1.0</span>
-        <span style={styles.muted}>Phase 0 foundation</span>
-      </footer>
-    </div>
+    <BrowserRouter>
+      <WorkspaceProvider>
+        <Shell />
+      </WorkspaceProvider>
+    </BrowserRouter>
   );
 }
-
-function Card({
-  title,
-  children,
-}: {
-  title: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div style={styles.card}>
-      <h2 style={styles.cardTitle}>{title}</h2>
-      {children}
-    </div>
-  );
-}
-
-const styles: Record<string, React.CSSProperties> = {
-  shell: {
-    minHeight: "100%",
-    display: "flex",
-    flexDirection: "column",
-    background:
-      "radial-gradient(ellipse 80% 50% at 50% -20%, rgba(212,180,131,0.08), transparent)",
-  },
-  header: {
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "space-between",
-    padding: "16px 28px",
-    borderBottom: "1px solid var(--border)",
-    background: "rgba(12,11,10,0.85)",
-    backdropFilter: "blur(12px)",
-  },
-  brand: {
-    display: "flex",
-    alignItems: "center",
-    gap: 10,
-  },
-  logo: {
-    color: "var(--accent)",
-    fontSize: 22,
-  },
-  title: {
-    fontWeight: 600,
-    letterSpacing: "-0.02em",
-    fontSize: 18,
-  },
-  badge: {
-    fontSize: 12,
-    padding: "4px 10px",
-    borderRadius: 999,
-    background: "var(--bg-card)",
-    border: "1px solid var(--border)",
-    color: "var(--text-muted)",
-  },
-  main: {
-    flex: 1,
-    padding: "40px 28px 60px",
-    maxWidth: 960,
-    margin: "0 auto",
-    width: "100%",
-  },
-  hero: {
-    marginBottom: 40,
-  },
-  h1: {
-    fontSize: 32,
-    fontWeight: 650,
-    letterSpacing: "-0.03em",
-    marginBottom: 8,
-  },
-  sub: {
-    color: "var(--text-muted)",
-    fontSize: 16,
-    maxWidth: 520,
-  },
-  grid: {
-    display: "grid",
-    gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))",
-    gap: 20,
-  },
-  card: {
-    background: "var(--bg-card)",
-    border: "1px solid var(--border)",
-    borderRadius: 12,
-    padding: 20,
-  },
-  cardTitle: {
-    fontSize: 13,
-    fontWeight: 600,
-    textTransform: "uppercase",
-    letterSpacing: "0.06em",
-    color: "var(--text-muted)",
-    marginBottom: 14,
-  },
-  muted: {
-    color: "var(--text-muted)",
-    fontSize: 14,
-  },
-  code: {
-    fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
-    fontSize: 13,
-    background: "var(--bg-elevated)",
-    padding: "2px 6px",
-    borderRadius: 4,
-  },
-  dl: {
-    display: "grid",
-    gap: 10,
-    fontSize: 14,
-  },
-  list: {
-    listStyle: "none",
-    fontSize: 14,
-    display: "grid",
-    gap: 8,
-    color: "var(--text)",
-  },
-  footer: {
-    display: "flex",
-    justifyContent: "space-between",
-    padding: "14px 28px",
-    borderTop: "1px solid var(--border)",
-    fontSize: 12,
-    color: "var(--text-muted)",
-  },
-};

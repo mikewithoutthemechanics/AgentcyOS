@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 
@@ -17,6 +18,7 @@ import (
 
 	"github.com/mikewithoutthemechanics/AgentcyOS/services/api/internal/config"
 	"github.com/mikewithoutthemechanics/AgentcyOS/services/api/internal/handlers"
+	"github.com/mikewithoutthemechanics/AgentcyOS/services/api/internal/store"
 )
 
 func main() {
@@ -26,6 +28,17 @@ func main() {
 	_ = godotenv.Load(".env")
 
 	cfg := config.Load()
+
+	dataDir := os.Getenv("AGENTCY_DATA_DIR")
+	if dataDir == "" {
+		dataDir = filepath.Join(".", "data")
+	}
+	st, err := store.New(dataDir, cfg.SecretKey, cfg.DatabaseURL, cfg.RedisURL)
+	if err != nil {
+		log.Fatalf("failed to initialize store: %v", err)
+	}
+
+	api := &handlers.API{Store: st}
 
 	r := chi.NewRouter()
 
@@ -47,11 +60,54 @@ func main() {
 	// Public routes
 	r.Get("/health", handlers.Health)
 	r.Get("/api/v1/health", handlers.Health)
-	r.Get("/api/v1/status", handlers.Status)
+	r.Get("/api/v1/status", handlers.StatusWithStore(st))
 
-	// Placeholder for future authenticated routes
 	r.Route("/api/v1", func(r chi.Router) {
-		r.Get("/me", handlers.MePlaceholder)
+		r.Get("/me", api.Me)
+		r.Post("/auth/login", api.Login)
+		r.Post("/auth/logout", api.Logout)
+
+		r.Group(func(r chi.Router) {
+			r.Use(api.RequireAuth)
+
+			r.Post("/auth/passcode", api.SetPasscode)
+
+			r.Get("/workspace", api.GetWorkspace)
+			r.Put("/workspace", api.PutWorkspace)
+			r.Patch("/settings", api.PatchSettings)
+
+			r.Post("/tasks", api.CreateTask)
+			r.Patch("/tasks/{id}", api.UpdateTask)
+			r.Delete("/tasks/{id}", api.DeleteTask)
+
+			r.Post("/prospects", api.CreateProspect)
+			r.Patch("/prospects/{id}", api.UpdateProspect)
+			r.Delete("/prospects/{id}", api.DeleteProspect)
+
+			r.Post("/content", api.CreateContent)
+			r.Patch("/content/{id}", api.UpdateContent)
+			r.Delete("/content/{id}", api.DeleteContent)
+
+			r.Get("/knowledge/search", api.SearchKnowledge)
+			r.Post("/knowledge", api.CreateKnowledge)
+			r.Patch("/knowledge/{id}", api.UpdateKnowledge)
+			r.Delete("/knowledge/{id}", api.DeleteKnowledge)
+
+			r.Post("/ledger", api.CreateTransaction)
+			r.Patch("/ledger/{id}", api.UpdateTransaction)
+			r.Delete("/ledger/{id}", api.DeleteTransaction)
+
+			r.Post("/agents", api.CreateAgent)
+			r.Patch("/agents/{id}", api.UpdateAgent)
+			r.Post("/agents/{id}/chat", api.ChatAgent)
+			r.Delete("/agents/{id}/messages", api.ClearAgentMessages)
+
+			r.Post("/approvals", api.CreateApproval)
+			r.Post("/approvals/{id}/decide", api.DecideApproval)
+
+			r.Post("/connections/{id}", api.UpdateConnection)
+			r.Post("/connections/{id}/test", api.TestConnection)
+		})
 	})
 
 	addr := fmt.Sprintf(":%s", cfg.Port)
@@ -59,7 +115,7 @@ func main() {
 		Addr:         addr,
 		Handler:      r,
 		ReadTimeout:  15 * time.Second,
-		WriteTimeout: 15 * time.Second,
+		WriteTimeout: 35 * time.Second,
 		IdleTimeout:  60 * time.Second,
 	}
 

@@ -9,10 +9,13 @@ export default function handler(req, res) {
   return res.status(200).json({
     status: "ok",
     service: "agentcyos-web-api",
-    version: "0.1.0",
+    version: "0.2.0",
     uptime: `${process.uptime().toFixed(1)}s`,
     go: `node ${process.version} (vercel serverless)`,
     platform: `${process.platform}/${process.arch}`,
+    persistence: "browser-local",
+    postgres: "local-only",
+    redis: "local-only",
     time: new Date().toISOString(),
   });
 }

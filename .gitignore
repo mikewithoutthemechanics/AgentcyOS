@@ -50,6 +50,10 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 
+# Local runtime state
+.agentcyos/
+services/api/data/
+
 # Misc
 .turbo/
 .cache/
