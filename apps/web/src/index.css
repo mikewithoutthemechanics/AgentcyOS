@@ -592,8 +592,21 @@ button {
   align-items: start;
 }
 
+.lab-bento {
+  display: grid;
+  grid-template-columns: 270px minmax(0, 1fr) minmax(0, 1fr);
+  gap: 14px;
+  align-items: stretch;
+}
+
 .mobile-menu-btn {
   display: none;
+}
+
+@media (max-width: 1120px) {
+  .lab-bento {
+    grid-template-columns: 1fr;
+  }
 }
 
 @media (max-width: 900px) {

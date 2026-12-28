@@ -39,7 +39,7 @@ const NAV_ITEMS = [
   { to: "/", label: "Home / Command", icon: Home, section: "Command" },
   { to: "/agents", label: "Agents & Chat", icon: Bot, section: "Command" },
   { to: "/prospects", label: "Prospects / Funnel", icon: Briefcase, section: "Departments" },
-  { to: "/content", label: "Content Engine", icon: FileText, section: "Departments" },
+  { to: "/content", label: "Content Lab", icon: FileText, section: "Departments" },
   { to: "/knowledge", label: "Brain / Knowledge", icon: BookOpen, section: "Departments" },
   { to: "/usage", label: "Usage & Billing", icon: Coins, section: "Departments" },
   { to: "/connections", label: "Connections", icon: Plug, section: "System" },
