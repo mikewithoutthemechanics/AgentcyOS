@@ -331,7 +331,7 @@ function createInitialState() {
         title: "Agentcy Core Offer: Automated Compliance Ops for Regulated SMBs",
         category: "Offer & Pricing",
         content:
-          "# Core Offer Architecture\n\nTarget: Regulated SMBs (FSPs, medical practices, logistics/customs, legal/accounting firms, 10–100 staff).\n\n## Tiers (VAT-Inclusive ZAR)\n1. **Workflow Diagnostic & Audit** — R18,500 once-off (10 business days)\n2. **Compliance Ops Sprint** — R42,000 setup + R19,500/mo retainer\n3. **Managed Department OS** — R65,000 setup + R32,000/mo retainer\n\n## Guarantee\nIf the deployed workflow does not save at least 10 verified operator hours in the first 30 days, we work free until it does.",
+          "# Core Offer Architecture\n\nTarget: Regulated SMBs (FSPs, medical practices, logistics/customs, legal/accounting firms, 10–100 staff).\n\n## Tiers (VAT-Inclusive ZAR)\n1. **Workflow Diagnostic & Audit** — R18,500 once-off (10 business days)\n2. **Compliance Ops Sprint** — R42,000 setup + R19,500/mo retainer\n3. **Managed Department OS** — R65,000 setup + R32,000/mo retainer\n\n## Guarantee\nIf the deployed workflow does not save at least 10 verified operator hours in the first 30 days, we work free until it does.\n\nRelated: [[Discovery Call Qualification SOP]] · [[14-Day Pilot Rollout & Onboarding Playbook]]",
         tags: ["offer", "pricing", "compliance"],
         pinned: true,
         createdAt: iso(-400),
@@ -342,8 +342,8 @@ function createInitialState() {
         title: "Discovery Call Qualification SOP",
         category: "SOP",
         content:
-          "# 20-Minute Discovery Call Checklist\n\n1. Quantify current weekly hours spent on evidence gathering, onboarding, or reconciliation.\n2. Identify regulatory driver (FSCA, POPIA, SARS, ISO, HPCSA).\n3. Confirm decision maker and approval workflow owner.\n4. Map existing systems (SharePoint, Google Workspace, Xero, email).\n5. Propose 14-day pilot scope with measurable time-saved metric.",
-        tags: ["sales", "sop", "discovery"],
+          "# 20-Minute Discovery Call Checklist\n\n1. Quantify current weekly hours spent on evidence gathering, onboarding, or reconciliation.\n2. Identify regulatory driver (FSCA, POPIA, SARS, ISO, HPCSA).\n3. Confirm decision maker and approval workflow owner.\n4. Map existing systems (SharePoint, Google Workspace, Xero, email).\n5. Propose 14-day pilot scope with measurable time-saved metric.\n\nRelated: [[Agentcy Core Offer: Automated Compliance Ops for Regulated SMBs]] · [[POPIA & FSCA Evidence Pack Architecture]]",
+        tags: ["sales", "sop", "discovery", "popia"],
         pinned: true,
         createdAt: iso(-350),
         updatedAt: iso(-48),
@@ -353,7 +353,7 @@ function createInitialState() {
         title: "Human-in-the-Loop Approval Policy",
         category: "Playbook",
         content:
-          "# Agent Governance Rules\n\n- **Never auto-send** external emails, LinkedIn DMs, or client invoices.\n- **Always cite** internal Knowledge Brain sources when quoting pricing or SLAs.\n- **Log** every AI run's token usage and cost to the Usage Ledger.",
+          "# Agent Governance Rules\n\n- **Never auto-send** external emails, LinkedIn DMs, or client invoices.\n- **Always cite** internal Knowledge Brain sources when quoting pricing or SLAs.\n- **Log** every AI run's token usage and cost to the Usage Ledger.\n\nRelated: [[Outbound Messaging Angles (Regulated SMBs)]] · [[14-Day Pilot Rollout & Onboarding Playbook]]",
         tags: ["governance", "approvals", "agents"],
         pinned: false,
         createdAt: iso(-200),
@@ -364,11 +364,33 @@ function createInitialState() {
         title: "Outbound Messaging Angles (Regulated SMBs)",
         category: "Prompt",
         content:
-          "# High-Converting Angles\n\n- **Angle A (Audit Dread):** Replace last-minute audit scrambles with continuous evidence capture.\n- **Angle B (Advisor Capacity):** Give senior staff back 10+ hrs/week without adding headcount.\n- **Angle C (Approval Safety):** AI prepares every pack; your compliance officer approves with one click.",
-        tags: ["outbound", "copywriting", "prompts"],
+          "# High-Converting Angles\n\n- **Angle A (Audit Dread):** Replace last-minute audit scrambles with continuous evidence capture.\n- **Angle B (Advisor Capacity):** Give senior staff back 10+ hrs/week without adding headcount.\n- **Angle C (Approval Safety):** AI prepares every pack; your compliance officer approves with one click.\n\nRelated: [[Agentcy Core Offer: Automated Compliance Ops for Regulated SMBs]] · [[Human-in-the-Loop Approval Policy]]",
+        tags: ["outbound", "copywriting", "prompts", "compliance"],
         pinned: false,
         createdAt: iso(-150),
         updatedAt: iso(-24),
+      },
+      {
+        id: "knw_5",
+        title: "14-Day Pilot Rollout & Onboarding Playbook",
+        category: "Playbook",
+        content:
+          "# 14-Day Delivery Blueprint\n\n- **Days 1–3:** Intake access, baseline time tracking, and compliance folder audit.\n- **Days 4–9:** Deploy triage pipeline + approval queue inside client workspace.\n- **Days 10–14:** Shadow run with partner sign-off and verified hours-saved report.\n\nRelated: [[POPIA & FSCA Evidence Pack Architecture]] · [[Human-in-the-Loop Approval Policy]]",
+        tags: ["onboarding", "sop", "compliance", "approvals"],
+        pinned: false,
+        createdAt: iso(-110),
+        updatedAt: iso(-18),
+      },
+      {
+        id: "knw_6",
+        title: "POPIA & FSCA Evidence Pack Architecture",
+        category: "Client Intel",
+        content:
+          "# Compliance Workflow Spec\n\nAutomated evidence collection for Financial Services Providers (FSCA) and healthcare/legal SMBs (POPIA):\n- Weekly inbox + SharePoint document classification\n- Missing FICA / consent gap alerts\n- Audit-ready ZIP & PDF pack prepared for 1-click compliance officer sign-off.\n\nRelated: [[14-Day Pilot Rollout & Onboarding Playbook]]",
+        tags: ["popia", "fsca", "compliance", "agents"],
+        pinned: false,
+        createdAt: iso(-90),
+        updatedAt: iso(-14),
       },
     ],
     agents: [

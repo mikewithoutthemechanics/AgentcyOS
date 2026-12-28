@@ -585,6 +585,13 @@ button {
   gap: 8px;
 }
 
+.split-pane {
+  display: grid;
+  grid-template-columns: 320px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
 .mobile-menu-btn {
   display: none;
 }
@@ -605,7 +612,8 @@ button {
     display: inline-flex;
   }
   .grid-2,
-  .grid-3 {
+  .grid-3,
+  .split-pane {
     grid-template-columns: 1fr;
   }
   .os-content {
