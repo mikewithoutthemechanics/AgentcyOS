@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { Download, Lock, RotateCcw, Shield, Upload } from "lucide-react";
+import { Download, Lock, Palette, RotateCcw, Shield, Upload } from "lucide-react";
 import { useWorkspace } from "../lib/WorkspaceContext";
 import { ApprovalPolicy, WorkspaceState } from "../types";
+import { ACCENTS, GROUNDS, useFounderTheme } from "../components/ThemePicker";
 
 export function SettingsModule() {
+  const { ground, setGround, accent, setAccent } = useFounderTheme();
   const {
     workspace,
     apiStatus,
@@ -75,6 +77,74 @@ export function SettingsModule() {
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 18, maxWidth: 920 }}>
+      {/* FounderOS Appearance */}
+      <div className="card" style={{ display: "grid", gap: 14 }}>
+        <div className="card-header" style={{ marginBottom: 0 }}>
+          <span className="card-title">
+            <Palette size={13} style={{ verticalAlign: "middle", marginRight: 6 }} />
+            FounderOS Glass Appearance
+          </span>
+          <span className="pill">
+            {ground} · {accent}
+          </span>
+        </div>
+
+        <div className="grid-2">
+          <div>
+            <div className="label">Ground Surface</div>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              {GROUNDS.map((g) => (
+                <button
+                  key={g.id}
+                  type="button"
+                  className={`btn btn-sm ${
+                    ground === g.id ? "btn-accent" : ""
+                  }`}
+                  onClick={() => setGround(g.id)}
+                >
+                  <span
+                    style={{
+                      width: 11,
+                      height: 11,
+                      borderRadius: "50%",
+                      background: g.swatch,
+                      border: "1px solid rgba(255,255,255,0.28)",
+                    }}
+                  />
+                  {g.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <div className="label">Accent Glow</div>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              {ACCENTS.map((a) => (
+                <button
+                  key={a.id}
+                  type="button"
+                  className={`btn btn-sm ${
+                    accent === a.id ? "btn-accent" : ""
+                  }`}
+                  onClick={() => setAccent(a.id)}
+                >
+                  <span
+                    style={{
+                      width: 11,
+                      height: 11,
+                      borderRadius: "50%",
+                      background: a.swatch,
+                    }}
+                  />
+                  {a.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+
       {/* Workspace & Operator */}
       <form
         onSubmit={saveProfile}

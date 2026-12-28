@@ -1,68 +1,54 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
   FileText,
-  Link2,
-  Network,
-  Pin,
+  GitBranch,
+  Orbit,
   Plus,
   Search,
-  SplitSquareVertical,
+  Sparkles,
   Trash2,
-  Upload,
   X,
 } from "lucide-react";
 import { useWorkspace } from "../lib/WorkspaceContext";
 import { formatRelativeTime } from "../lib/format";
 import { BrainGraph } from "../components/BrainGraph";
+import { RadialBrainWheel } from "../components/RadialBrainWheel";
 
-const CATEGORIES = [
-  "Offer & Pricing",
-  "SOP",
-  "Playbook",
-  "Case Study",
-  "Prompt",
-  "Client Intel",
-];
-
-type BrainViewMode = "split" | "graph" | "list";
+const CATEGORIES = ["Offer", "SOP", "Prompts", "Policy", "Playbook", "Note"];
+type ViewMode = "radial" | "neural" | "editor";
 
 export function KnowledgeModule() {
-  const { workspace, createKnowledge, updateKnowledge, deleteKnowledge } =
-    useWorkspace();
+  const {
+    workspace,
+    createKnowledge,
+    updateKnowledge,
+    deleteKnowledge,
+    chatAgent,
+    notify,
+  } = useWorkspace();
   const [searchParams, setSearchParams] = useSearchParams();
-  const fileRef = useRef<HTMLInputElement | null>(null);
 
-  const [viewMode, setViewMode] = useState<BrainViewMode>("split");
-  const [query, setQuery] = useState("");
+  const selectedId =
+    searchParams.get("id") || workspace.knowledge[0]?.id || "";
+  const active =
+    workspace.knowledge.find((k) => k.id === selectedId) || null;
+
+  const [viewMode, setViewMode] = useState<ViewMode>(() =>
+    searchParams.get("view") === "editor"
+      ? "editor"
+      : searchParams.get("view") === "neural"
+        ? "neural"
+        : "radial"
+  );
+  const [search, setSearch] = useState("");
   const [catFilter, setCatFilter] = useState("all");
   const [showNew, setShowNew] = useState(false);
 
-  // New doc state
-  const [newTitle, setNewTitle] = useState("");
-  const [newCategory, setNewCategory] = useState("SOP");
-  const [newTags, setNewTags] = useState("");
-  const [newContent, setNewContent] = useState("");
-
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return [...workspace.knowledge]
-      .filter((d) => (catFilter === "all" ? true : d.category === catFilter))
-      .filter((d) => {
-        if (!q) return true;
-        return (
-          d.title.toLowerCase().includes(q) ||
-          d.content.toLowerCase().includes(q) ||
-          d.category.toLowerCase().includes(q) ||
-          d.tags.some((t) => t.toLowerCase().includes(q))
-        );
-      })
-      .sort((a, b) => Number(b.pinned) - Number(a.pinned));
-  }, [workspace.knowledge, query, catFilter]);
-
-  const selectedId = searchParams.get("id") || filtered[0]?.id || "";
-  const active =
-    workspace.knowledge.find((k) => k.id === selectedId) || filtered[0] || null;
+  const [title, setTitle] = useState("");
+  const [category, setCategory] = useState("SOP");
+  const [tags, setTags] = useState("");
+  const [content, setContent] = useState("");
 
   const [edTitle, setEdTitle] = useState("");
   const [edCategory, setEdCategory] = useState("SOP");
@@ -78,225 +64,333 @@ export function KnowledgeModule() {
     }
   }, [active?.id, active?.updatedAt]);
 
-  // Compute backlinks & outbound wikilinks for the active document
-  const linkConnections = useMemo(() => {
-    if (!active) return { outgoing: [], incoming: [] };
-    const titleLower = active.title.toLowerCase();
-    const outgoing = workspace.knowledge.filter(
-      (other) =>
-        other.id !== active.id &&
-        edContent.toLowerCase().includes(`[[${other.title.toLowerCase()}]]`)
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return workspace.knowledge.filter((doc) => {
+      if (catFilter !== "all" && doc.category !== catFilter) return false;
+      if (!q) return true;
+      return (
+        doc.title.toLowerCase().includes(q) ||
+        doc.content.toLowerCase().includes(q) ||
+        doc.tags.some((t) => t.toLowerCase().includes(q))
+      );
+    });
+  }, [workspace.knowledge, search, catFilter]);
+
+  const docLookup = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const d of workspace.knowledge) {
+      map.set(d.title.toLowerCase(), d.id);
+    }
+    return map;
+  }, [workspace.knowledge]);
+
+  const backlinks = useMemo(() => {
+    if (!active) return [];
+    const target = active.title.toLowerCase();
+    return workspace.knowledge.filter(
+      (doc) =>
+        doc.id !== active.id &&
+        (doc.content.toLowerCase().includes(`[[${target}]]`) ||
+          doc.content.toLowerCase().includes(target))
     );
-    const incoming = workspace.knowledge.filter(
-      (other) =>
-        other.id !== active.id &&
-        other.content.toLowerCase().includes(`[[${titleLower}]]`)
-    );
-    return { outgoing, incoming };
-  }, [active, edContent, workspace.knowledge]);
+  }, [workspace.knowledge, active]);
+
+  const outgoingLinks = useMemo(() => {
+    if (!active) return [];
+    const matches = [...active.content.matchAll(/\[\[([^\]]+)\]\]/g)];
+    const out: { title: string; id: string | null }[] = [];
+    for (const m of matches) {
+      const label = m[1].trim();
+      const targetId = docLookup.get(label.toLowerCase()) || null;
+      if (!out.some((o) => o.title.toLowerCase() === label.toLowerCase())) {
+        out.push({ title: label, id: targetId });
+      }
+    }
+    return out;
+  }, [active, docLookup]);
 
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
-    if (!newTitle.trim()) return;
+    if (!title.trim()) return;
     await createKnowledge({
-      title: newTitle.trim(),
-      category: newCategory,
-      tags: newTags
+      title: title.trim(),
+      category,
+      tags: tags
         .split(",")
-        .map((s) => s.trim())
+        .map((t) => t.trim())
         .filter(Boolean),
-      content: newContent,
-      pinned: false,
+      content,
     });
     setShowNew(false);
-    setNewTitle("");
-    setNewTags("");
-    setNewContent("");
+    setTitle("");
+    setTags("");
+    setContent("");
+    setViewMode("editor");
   }
 
-  async function handleImportFile(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const text = await file.text();
-    const title = file.name.replace(/\.(md|txt)$/i, "");
-    await createKnowledge({
-      title,
-      category: "SOP",
-      tags: ["imported"],
-      content: text,
-      pinned: false,
-    });
-    e.target.value = "";
-  }
-
-  function insertWikilink(targetTitle: string) {
-    const snippet = `[[${targetTitle}]]`;
-    if (edContent.includes(snippet)) return;
-    setEdContent((prev) =>
-      prev.trim() ? `${prev.trimEnd()}\n\nRelated: ${snippet}` : `Related: ${snippet}`
+  async function handleForgeExtract() {
+    const forge =
+      workspace.agents.find((a) => a.department === "knowledge") ||
+      workspace.agents[0];
+    if (!forge) return;
+    await chatAgent(
+      forge.id,
+      `Extract structured SOP tags and cross-links for Brain doc: "${edTitle || "Workspace Ops"}"`
     );
+    notify("Forge generated structured Brain tags in agent chat");
+  }
+
+  function renderLinkedPreview(text: string) {
+    return text.split("\n").map((line, i) => {
+      const parts = line.split(/(\[\[[^\]]+\]\])/g);
+      return (
+        <div
+          key={i}
+          style={{
+            minHeight: line.trim() ? undefined : 10,
+            marginBottom: 4,
+            fontSize: line.startsWith("# ")
+              ? 16
+              : line.startsWith("## ")
+                ? 14
+                : 13,
+            fontWeight: line.startsWith("#") ? 600 : 400,
+            color: line.startsWith("#") ? "var(--g-ink)" : "var(--g-muted)",
+          }}
+        >
+          {parts.map((part, pi) => {
+            const m = part.match(/^\[\[([^\]]+)\]\]$/);
+            if (!m) return <span key={pi}>{part}</span>;
+            const targetName = m[1].trim();
+            const targetId = docLookup.get(targetName.toLowerCase());
+            return (
+              <button
+                key={pi}
+                type="button"
+                onClick={() => {
+                  if (targetId) {
+                    setSearchParams({ id: targetId });
+                    setViewMode("editor");
+                  }
+                }}
+                style={{
+                  display: "inline",
+                  padding: "1px 6px",
+                  margin: "0 2px",
+                  borderRadius: 6,
+                  fontSize: 12,
+                  fontWeight: 550,
+                  background: targetId
+                    ? "var(--g-accent-soft)"
+                    : "rgba(255,255,255,0.06)",
+                  color: targetId ? "var(--g-accent)" : "var(--g-dim)",
+                  border: "1px solid var(--g-line)",
+                }}
+              >
+                [[{targetName}]]
+              </button>
+            );
+          })}
+        </div>
+      );
+    });
   }
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-      {/* Top Bar */}
+      {/* Clean Header Bar matching FounderOS */}
       <div
-        className="card"
         style={{
           display: "flex",
           flexWrap: "wrap",
-          gap: 10,
           alignItems: "center",
           justifyContent: "space-between",
+          gap: 12,
         }}
       >
-        <div
-          style={{
-            display: "flex",
-            gap: 8,
-            flexWrap: "wrap",
-            alignItems: "center",
-          }}
-        >
-          <div style={{ position: "relative", width: 240 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+          <h1
+            style={{
+              fontSize: 22,
+              fontWeight: 600,
+              letterSpacing: "-0.025em",
+            }}
+          >
+            Brain
+          </h1>
+          <div style={{ display: "flex", gap: 6 }}>
+            <button
+              className={`btn btn-sm ${
+                viewMode === "radial" ? "btn-accent" : ""
+              }`}
+              onClick={() => setViewMode("radial")}
+            >
+              <Orbit size={13} /> Radial Wheel
+            </button>
+            <button
+              className={`btn btn-sm ${
+                viewMode === "neural" ? "btn-accent" : ""
+              }`}
+              onClick={() => setViewMode("neural")}
+            >
+              <GitBranch size={13} /> Neural Graph
+            </button>
+            <button
+              className={`btn btn-sm ${
+                viewMode === "editor" ? "btn-accent" : ""
+              }`}
+              onClick={() => setViewMode("editor")}
+            >
+              <FileText size={13} /> Files & Notes ({workspace.knowledge.length})
+            </button>
+          </div>
+        </div>
+
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <div style={{ position: "relative", width: 210 }}>
             <Search
-              size={14}
+              size={13}
               style={{
                 position: "absolute",
-                left: 10,
+                left: 11,
                 top: "50%",
                 transform: "translateY(-50%)",
-                color: "var(--text-dim)",
+                color: "var(--g-dim)",
               }}
             />
             <input
               className="input"
-              style={{ paddingLeft: 30 }}
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search & highlight Brain…"
+              style={{
+                paddingLeft: 30,
+                paddingTop: 6,
+                paddingBottom: 6,
+                borderRadius: 999,
+                fontSize: 12.5,
+              }}
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Filter Brain nodes..."
             />
           </div>
-          <select
-            className="select"
-            style={{ width: 155 }}
-            value={catFilter}
-            onChange={(e) => setCatFilter(e.target.value)}
-          >
-            <option value="all">All Categories</option>
-            {CATEGORIES.map((c) => (
-              <option key={c} value={c}>
-                {c}
-              </option>
-            ))}
-          </select>
-
-          <div
-            style={{
-              display: "inline-flex",
-              borderRadius: 8,
-              border: "1px solid var(--border)",
-              overflow: "hidden",
-            }}
-          >
-            <button
-              type="button"
-              className={`btn btn-sm ${viewMode === "split" ? "btn-primary" : ""}`}
-              style={{ border: "none", borderRadius: 0 }}
-              onClick={() => setViewMode("split")}
-              title="Visual Brain + Editor"
-            >
-              <SplitSquareVertical size={13} /> Brain + Notes
-            </button>
-            <button
-              type="button"
-              className={`btn btn-sm ${viewMode === "graph" ? "btn-primary" : ""}`}
-              style={{ border: "none", borderRadius: 0 }}
-              onClick={() => setViewMode("graph")}
-              title="Fullscreen Interactive Brain Graph"
-            >
-              <Network size={13} /> Full Graph
-            </button>
-            <button
-              type="button"
-              className={`btn btn-sm ${viewMode === "list" ? "btn-primary" : ""}`}
-              style={{ border: "none", borderRadius: 0 }}
-              onClick={() => setViewMode("list")}
-              title="Document Editor Only"
-            >
-              <FileText size={13} /> Notes
-            </button>
-          </div>
-        </div>
-
-        <div style={{ display: "flex", gap: 8 }}>
-          <input
-            ref={fileRef}
-            type="file"
-            accept=".md,.txt"
-            style={{ display: "none" }}
-            onChange={handleImportFile}
-          />
-          <button
-            className="btn btn-sm"
-            onClick={() => fileRef.current?.click()}
-          >
-            <Upload size={14} /> Import .md/.txt
-          </button>
           <button
             className="btn btn-primary btn-sm"
             onClick={() => setShowNew(true)}
           >
-            <Plus size={14} /> New Document
+            <Plus size={14} /> New File
           </button>
         </div>
       </div>
 
-      {/* Interactive Digital Brain Graph */}
-      {viewMode !== "list" && (
-        <BrainGraph
+      {/* VIEW 1: FOUNDEROS RADIAL WHEEL */}
+      {viewMode === "radial" && (
+        <RadialBrainWheel
           workspace={workspace}
           selectedDocId={active?.id}
-          searchQuery={query}
-          expanded={viewMode === "graph"}
-          onToggleExpand={() =>
-            setViewMode((m) => (m === "graph" ? "split" : "graph"))
-          }
+          searchQuery={search}
           onSelectDoc={(docId) => setSearchParams({ id: docId })}
+          onOpenEditor={(docId) => {
+            if (docId) setSearchParams({ id: docId });
+            setViewMode("editor");
+          }}
         />
       )}
 
-      {/* Split Document List & Markdown Editor */}
-      {viewMode !== "graph" && (
+      {/* VIEW 2: FORCE NEURAL GRAPH */}
+      {viewMode === "neural" && (
         <div className="split-pane">
+          <BrainGraph
+            workspace={workspace}
+            selectedDocId={active?.id}
+            searchQuery={search}
+            onSelectDoc={(docId) => setSearchParams({ id: docId })}
+          />
           <div
             className="card"
-            style={{ display: "flex", flexDirection: "column", gap: 8 }}
+            style={{ display: "flex", flexDirection: "column", gap: 10 }}
           >
-            <div className="card-title">
-              Knowledge Brain ({filtered.length})
+            <div className="card-header" style={{ marginBottom: 0 }}>
+              <span className="card-title">
+                {active ? active.title : "Selected Node"}
+              </span>
+              {active && (
+                <button
+                  className="btn btn-primary btn-sm"
+                  onClick={() => setViewMode("editor")}
+                >
+                  Open in Editor
+                </button>
+              )}
             </div>
-            {filtered.length === 0 ? (
-              <p style={{ color: "var(--text-muted)", fontSize: 13 }}>
-                No documents match that search.
-              </p>
+            {active ? (
+              <>
+                <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                  <span className="pill pill-gold">{active.category}</span>
+                  {active.tags.map((t) => (
+                    <span key={t} className="pill">
+                      #{t}
+                    </span>
+                  ))}
+                </div>
+                <div className="well" style={{ maxHeight: 300, overflowY: "auto" }}>
+                  {renderLinkedPreview(active.content)}
+                </div>
+              </>
             ) : (
-              filtered.map((doc) => {
+              <p style={{ color: "var(--g-muted)", fontSize: 13 }}>
+                Click any glowing node in the constellation to inspect it.
+              </p>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* VIEW 3: FILES & MARKDOWN EDITOR */}
+      {viewMode === "editor" && (
+        <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+            <button
+              className={`btn btn-sm ${
+                catFilter === "all" ? "btn-accent" : ""
+              }`}
+              onClick={() => setCatFilter("all")}
+            >
+              All ({workspace.knowledge.length})
+            </button>
+            {CATEGORIES.map((c) => (
+              <button
+                key={c}
+                className={`btn btn-sm ${
+                  catFilter === c ? "btn-accent" : ""
+                }`}
+                onClick={() => setCatFilter(c)}
+              >
+                {c}
+              </button>
+            ))}
+          </div>
+
+          <div className="split-pane">
+            <div
+              className="card"
+              style={{ display: "flex", flexDirection: "column", gap: 8 }}
+            >
+              <div className="card-title">
+                Brain Notes ({filtered.length})
+              </div>
+              {filtered.map((doc) => {
                 const selected = doc.id === active?.id;
                 return (
                   <button
                     key={doc.id}
                     onClick={() => setSearchParams({ id: doc.id })}
+                    className="item-card"
                     style={{
                       textAlign: "left",
-                      padding: 11,
-                      borderRadius: 8,
-                      border: `1px solid ${
-                        selected ? "rgba(212,180,131,0.4)" : "var(--border)"
-                      }`,
-                      background: selected
-                        ? "var(--accent-soft)"
-                        : "var(--bg-elevated)",
+                      borderColor: selected
+                        ? "rgba(var(--g-accent-rgb), 0.45)"
+                        : undefined,
+                      background: selected ? "var(--g-accent-soft)" : undefined,
                     }}
                   >
                     <div
@@ -306,204 +400,167 @@ export function KnowledgeModule() {
                         marginBottom: 4,
                       }}
                     >
-                      <span className="pill">{doc.category}</span>
-                      {doc.pinned && (
-                        <span className="pill pill-gold">
-                          <Pin size={10} /> Pinned
-                        </span>
-                      )}
+                      <span className="pill pill-gold">{doc.category}</span>
+                      <span style={{ fontSize: 11, color: "var(--g-dim)" }}>
+                        {formatRelativeTime(doc.updatedAt)}
+                      </span>
                     </div>
-                    <div
-                      style={{ fontWeight: 600, fontSize: 13.5, marginBottom: 4 }}
-                    >
+                    <div style={{ fontWeight: 600, fontSize: 13.5 }}>
                       {doc.title}
-                    </div>
-                    <div style={{ fontSize: 11.5, color: "var(--text-dim)" }}>
-                      Updated {formatRelativeTime(doc.updatedAt)}
                     </div>
                   </button>
                 );
-              })
-            )}
-          </div>
+              })}
+            </div>
 
-          {active ? (
-            <div
-              className="card"
-              style={{ display: "flex", flexDirection: "column", gap: 12 }}
-            >
-              <div className="card-header" style={{ marginBottom: 0 }}>
-                <span className="card-title">Document Editor</span>
-                <div style={{ display: "flex", gap: 8 }}>
-                  <button
-                    className={`btn btn-sm ${active.pinned ? "btn-primary" : ""}`}
-                    onClick={() =>
-                      updateKnowledge(active.id, { pinned: !active.pinned })
-                    }
-                  >
-                    <Pin size={13} /> {active.pinned ? "Pinned" : "Pin"}
-                  </button>
-                  <button
-                    className="btn btn-primary btn-sm"
-                    onClick={() =>
-                      updateKnowledge(active.id, {
-                        title: edTitle,
-                        category: edCategory,
-                        tags: edTags
-                          .split(",")
-                          .map((t) => t.trim())
-                          .filter(Boolean),
-                        content: edContent,
-                      })
-                    }
-                  >
-                    Save Changes
-                  </button>
-                  <button
-                    className="btn btn-danger btn-sm"
-                    onClick={() => {
-                      deleteKnowledge(active.id);
-                      setSearchParams({});
-                    }}
-                  >
-                    <Trash2 size={13} />
-                  </button>
-                </div>
-              </div>
-
-              <div>
-                <label className="label">Title</label>
-                <input
-                  className="input"
-                  value={edTitle}
-                  onChange={(e) => setEdTitle(e.target.value)}
-                />
-              </div>
-
-              <div className="grid-2">
-                <div>
-                  <label className="label">Category</label>
-                  <select
-                    className="select"
-                    value={edCategory}
-                    onChange={(e) => setEdCategory(e.target.value)}
-                  >
-                    {CATEGORIES.map((c) => (
-                      <option key={c} value={c}>
-                        {c}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="label">Tags (comma-separated)</label>
-                  <input
-                    className="input"
-                    value={edTags}
-                    onChange={(e) => setEdTags(e.target.value)}
-                  />
-                </div>
-              </div>
-
-              <div>
-                <div
-                  style={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                    gap: 8,
-                    marginBottom: 6,
-                    flexWrap: "wrap",
-                  }}
-                >
-                  <label className="label" style={{ marginBottom: 0 }}>
-                    Markdown / Knowledge Content (auto-indexed for Agents & Graph)
-                  </label>
-                  {workspace.knowledge.length > 1 && (
-                    <select
-                      className="select"
-                      style={{ width: 210, fontSize: 12, padding: "4px 8px" }}
-                      value=""
-                      onChange={(e) => {
-                        if (e.target.value) insertWikilink(e.target.value);
+            {active ? (
+              <div
+                className="card"
+                style={{ display: "flex", flexDirection: "column", gap: 12 }}
+              >
+                <div className="card-header" style={{ marginBottom: 0 }}>
+                  <span className="card-title">Markdown Editor</span>
+                  <div style={{ display: "flex", gap: 8 }}>
+                    <button
+                      className="btn btn-sm"
+                      onClick={handleForgeExtract}
+                    >
+                      <Sparkles size={13} /> Ask Forge
+                    </button>
+                    <button
+                      className="btn btn-primary btn-sm"
+                      onClick={() =>
+                        updateKnowledge(active.id, {
+                          title: edTitle,
+                          category: edCategory,
+                          tags: edTags
+                            .split(",")
+                            .map((t) => t.trim())
+                            .filter(Boolean),
+                          content: edContent,
+                        })
+                      }
+                    >
+                      Save File
+                    </button>
+                    <button
+                      className="btn btn-danger btn-sm"
+                      onClick={() => {
+                        deleteKnowledge(active.id);
+                        setSearchParams({});
                       }}
                     >
-                      <option value="">+ Link [[Document]] in graph…</option>
-                      {workspace.knowledge
-                        .filter((other) => other.id !== active.id)
-                        .map((other) => (
-                          <option key={other.id} value={other.title}>
-                            [[{other.title}]]
-                          </option>
-                        ))}
-                    </select>
-                  )}
+                      <Trash2 size={13} />
+                    </button>
+                  </div>
                 </div>
-                <textarea
-                  className="textarea mono"
-                  style={{ fontSize: 13 }}
-                  rows={13}
-                  value={edContent}
-                  onChange={(e) => setEdContent(e.target.value)}
-                />
-              </div>
 
-              {(linkConnections.outgoing.length > 0 ||
-                linkConnections.incoming.length > 0) && (
-                <div
-                  style={{
-                    borderTop: "1px solid var(--border)",
-                    paddingTop: 10,
-                    display: "flex",
-                    flexWrap: "wrap",
-                    gap: 8,
-                    alignItems: "center",
-                  }}
-                >
-                  <span
-                    style={{
-                      fontSize: 11.5,
-                      color: "var(--text-dim)",
-                      display: "inline-flex",
-                      alignItems: "center",
-                      gap: 4,
-                    }}
-                  >
-                    <Link2 size={12} /> Neural Synapses:
-                  </span>
-                  {linkConnections.outgoing.map((doc) => (
-                    <button
-                      key={`out-${doc.id}`}
-                      type="button"
-                      className="pill pill-gold"
-                      onClick={() => setSearchParams({ id: doc.id })}
-                    >
-                      → {doc.title}
-                    </button>
-                  ))}
-                  {linkConnections.incoming.map((doc) => (
-                    <button
-                      key={`in-${doc.id}`}
-                      type="button"
-                      className="pill"
-                      onClick={() => setSearchParams({ id: doc.id })}
-                    >
-                      ← {doc.title}
-                    </button>
-                  ))}
+                <div>
+                  <label className="label">Title</label>
+                  <input
+                    className="input"
+                    value={edTitle}
+                    onChange={(e) => setEdTitle(e.target.value)}
+                  />
                 </div>
-              )}
-            </div>
-          ) : (
-            <div className="card" style={{ padding: 36, textAlign: "center" }}>
-              <p style={{ color: "var(--text-muted)" }}>
-                Create or import a Knowledge document to ground your agents.
-              </p>
-            </div>
-          )}
+
+                <div className="grid-2">
+                  <div>
+                    <label className="label">Category</label>
+                    <select
+                      className="select"
+                      value={edCategory}
+                      onChange={(e) => setEdCategory(e.target.value)}
+                    >
+                      {CATEGORIES.map((c) => (
+                        <option key={c} value={c}>
+                          {c}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="label">Tags</label>
+                    <input
+                      className="input"
+                      value={edTags}
+                      onChange={(e) => setEdTags(e.target.value)}
+                    />
+                  </div>
+                </div>
+
+                <div className="grid-2" style={{ gap: 12 }}>
+                  <div>
+                    <label className="label">Markdown & [[Wikilinks]]</label>
+                    <textarea
+                      className="textarea mono"
+                      style={{ fontSize: 12.5 }}
+                      rows={12}
+                      value={edContent}
+                      onChange={(e) => setEdContent(e.target.value)}
+                    />
+                  </div>
+                  <div>
+                    <label className="label">Interactive Preview</label>
+                    <div
+                      className="well"
+                      style={{ minHeight: 230, maxHeight: 280, overflowY: "auto" }}
+                    >
+                      {renderLinkedPreview(edContent)}
+                    </div>
+                  </div>
+                </div>
+
+                {(outgoingLinks.length > 0 || backlinks.length > 0) && (
+                  <div
+                    className="well"
+                    style={{ display: "flex", gap: 16, flexWrap: "wrap" }}
+                  >
+                    {outgoingLinks.length > 0 && (
+                      <div>
+                        <span className="label">Links Out</span>
+                        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                          {outgoingLinks.map((l) => (
+                            <button
+                              key={l.title}
+                              type="button"
+                              className="pill"
+                              onClick={() =>
+                                l.id && setSearchParams({ id: l.id })
+                              }
+                            >
+                              {l.title}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                    {backlinks.length > 0 && (
+                      <div>
+                        <span className="label">Referenced By</span>
+                        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                          {backlinks.map((b) => (
+                            <button
+                              key={b.id}
+                              type="button"
+                              className="pill pill-ok"
+                              onClick={() => setSearchParams({ id: b.id })}
+                            >
+                              {b.title}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            ) : null}
+          </div>
         </div>
       )}
 
+      {/* Modal: New File */}
       {showNew && (
         <div className="modal-backdrop" onClick={() => setShowNew(false)}>
           <form
@@ -513,7 +570,7 @@ export function KnowledgeModule() {
             style={{ display: "grid", gap: 12 }}
           >
             <div className="card-header" style={{ marginBottom: 0 }}>
-              <h2 style={{ fontSize: 16, fontWeight: 600 }}>New Brain Document</h2>
+              <h2 style={{ fontSize: 16, fontWeight: 600 }}>New Brain File</h2>
               <button
                 type="button"
                 className="btn btn-ghost btn-sm"
@@ -523,13 +580,12 @@ export function KnowledgeModule() {
               </button>
             </div>
             <div>
-              <label className="label">Title</label>
+              <label className="label">Document Title</label>
               <input
                 required
                 className="input"
-                value={newTitle}
-                onChange={(e) => setNewTitle(e.target.value)}
-                placeholder="e.g. Client Onboarding Checklist"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
               />
             </div>
             <div className="grid-2">
@@ -537,8 +593,8 @@ export function KnowledgeModule() {
                 <label className="label">Category</label>
                 <select
                   className="select"
-                  value={newCategory}
-                  onChange={(e) => setNewCategory(e.target.value)}
+                  value={category}
+                  onChange={(e) => setCategory(e.target.value)}
                 >
                   {CATEGORIES.map((c) => (
                     <option key={c} value={c}>
@@ -551,19 +607,19 @@ export function KnowledgeModule() {
                 <label className="label">Tags</label>
                 <input
                   className="input"
-                  value={newTags}
-                  onChange={(e) => setNewTags(e.target.value)}
-                  placeholder="sop, onboarding"
+                  value={tags}
+                  onChange={(e) => setTags(e.target.value)}
+                  placeholder="sop, offer"
                 />
               </div>
             </div>
             <div>
-              <label className="label">Content</label>
+              <label className="label">Markdown Content</label>
               <textarea
                 className="textarea mono"
                 rows={7}
-                value={newContent}
-                onChange={(e) => setNewContent(e.target.value)}
+                value={content}
+                onChange={(e) => setContent(e.target.value)}
               />
             </div>
             <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>

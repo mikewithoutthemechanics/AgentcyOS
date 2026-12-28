@@ -108,7 +108,7 @@ export function HomeModule({
           justifyContent: "space-between",
           gap: 16,
           background:
-            "linear-gradient(135deg, rgba(212,180,131,0.08), rgba(26,23,21,0.95) 55%)",
+            "linear-gradient(135deg, rgba(var(--g-accent-rgb), 0.11), var(--g-card) 58%)",
         }}
       >
         <div>
