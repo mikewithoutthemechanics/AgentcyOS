@@ -1,15 +1,25 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { CheckCircle2, KeyRound, RefreshCw, Trash2 } from "lucide-react";
 import { useWorkspace } from "../lib/WorkspaceContext";
 import { formatRelativeTime } from "../lib/format";
 import { Connection } from "../types";
 
 export function ConnectionsModule() {
-  const { workspace, mode, updateConnection, testConnection } = useWorkspace();
+  const { workspace, mode, updateConnection, testConnection, notify } =
+    useWorkspace();
+  const [catFilter, setCatFilter] = useState("all");
   const [keyDrafts, setKeyDrafts] = useState<Record<string, string>>({});
-  const [endpointDrafts, setEndpointDrafts] = useState<Record<string, string>>({});
+  const [endpointDrafts, setEndpointDrafts] = useState<Record<string, string>>(
+    {}
+  );
   const [modelDrafts, setModelDrafts] = useState<Record<string, string>>({});
   const [testingId, setTestingId] = useState<string | null>(null);
+  const [testingAll, setTestingAll] = useState(false);
+
+  const visible = useMemo(() => {
+    if (catFilter === "all") return workspace.connections;
+    return workspace.connections.filter((c) => c.category === catFilter);
+  }, [workspace.connections, catFilter]);
 
   async function handleSave(c: Connection) {
     await updateConnection(c.id, {
@@ -26,6 +36,15 @@ export function ConnectionsModule() {
     setTestingId(null);
   }
 
+  async function handleTestAll() {
+    setTestingAll(true);
+    for (const c of visible) {
+      await testConnection(c.id);
+    }
+    setTestingAll(false);
+    notify(`Tested ${visible.length} connections`);
+  }
+
   const statusTone = (status: Connection["status"]) => {
     if (status === "connected") return "pill-ok";
     if (status === "configured") return "pill-gold";
@@ -35,23 +54,66 @@ export function ConnectionsModule() {
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-      <div className="card">
-        <div className="card-header" style={{ marginBottom: 6 }}>
-          <span className="card-title">Integrations & Model Providers</span>
+      <div
+        style={{
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+          flexWrap: "wrap",
+          gap: 10,
+        }}
+      >
+        <div>
+          <h1
+            style={{
+              fontSize: 22,
+              fontWeight: 600,
+              letterSpacing: "-0.025em",
+            }}
+          >
+            Connections
+          </h1>
+          <p style={{ fontSize: 12.5, color: "var(--g-muted)" }}>
+            Model API providers, local LLM endpoints & runtime infrastructure
+          </p>
+        </div>
+
+        <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
           <span className="pill">
-            Storage:{" "}
             {mode === "local-api"
-              ? "Local API (.agentcyos / services/api)"
+              ? "Local API (.agentcyos)"
               : "Browser Local Store"}
           </span>
+          <button
+            className="btn btn-primary btn-sm"
+            disabled={testingAll}
+            onClick={handleTestAll}
+          >
+            <RefreshCw size={12} />{" "}
+            {testingAll ? "Testing All..." : "Test All"}
+          </button>
         </div>
-        <p style={{ color: "var(--text-muted)", fontSize: 13 }}>
-          Connect Anthropic, OpenAI, Groq, or local Ollama to switch agents from Local Workspace Engine mode to live LLM execution, and test local Postgres + Redis availability.
-        </p>
+      </div>
+
+      <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+        {[
+          ["all", "All"],
+          ["llm", "Model Providers"],
+          ["database", "Databases"],
+          ["cache", "Cache"],
+        ].map(([id, label]) => (
+          <button
+            key={id}
+            className={`btn btn-sm ${catFilter === id ? "btn-accent" : ""}`}
+            onClick={() => setCatFilter(id)}
+          >
+            {label}
+          </button>
+        ))}
       </div>
 
       <div className="grid-2">
-        {workspace.connections.map((con) => {
+        {visible.map((con) => {
           const isKeyProvider =
             con.provider === "anthropic" ||
             con.provider === "openai" ||
@@ -72,8 +134,10 @@ export function ConnectionsModule() {
                 }}
               >
                 <div>
-                  <div style={{ fontWeight: 650, fontSize: 15 }}>{con.name}</div>
-                  <div style={{ fontSize: 12, color: "var(--text-dim)" }}>
+                  <div style={{ fontWeight: 600, fontSize: 15 }}>
+                    {con.name}
+                  </div>
+                  <div style={{ fontSize: 12, color: "var(--g-dim)" }}>
                     {con.category.toUpperCase()} · {con.provider}
                   </div>
                 </div>
@@ -83,18 +147,12 @@ export function ConnectionsModule() {
               </div>
 
               <div
-                style={{
-                  fontSize: 12.5,
-                  color: "var(--text-muted)",
-                  padding: "7px 10px",
-                  borderRadius: 7,
-                  background: "var(--bg-elevated)",
-                  border: "1px solid var(--border)",
-                }}
+                className="well"
+                style={{ fontSize: 12.5, color: "var(--g-muted)" }}
               >
                 {con.lastMessage || "Ready to configure"}
                 {con.lastCheckedAt && (
-                  <span style={{ color: "var(--text-dim)" }}>
+                  <span style={{ color: "var(--g-dim)" }}>
                     {" "}
                     · checked {formatRelativeTime(con.lastCheckedAt)}
                   </span>
@@ -137,7 +195,7 @@ export function ConnectionsModule() {
                   <label className="label">
                     API Key{" "}
                     {con.hasKey && (
-                      <span style={{ color: "var(--success)" }}>
+                      <span style={{ color: "var(--g-ok)" }}>
                         (Saved: {con.apiKeyMasked})
                       </span>
                     )}
@@ -181,7 +239,11 @@ export function ConnectionsModule() {
                   className="btn btn-primary btn-sm"
                   onClick={() => handleSave(con)}
                 >
-                  {isKeyProvider ? <KeyRound size={13} /> : <CheckCircle2 size={13} />}
+                  {isKeyProvider ? (
+                    <KeyRound size={13} />
+                  ) : (
+                    <CheckCircle2 size={13} />
+                  )}
                   Save
                 </button>
                 <button

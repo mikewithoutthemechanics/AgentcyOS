@@ -37,7 +37,7 @@ export function ApprovalDrawer({
       <div className="drawer-panel" onClick={(e) => e.stopPropagation()}>
         <div className="card-header" style={{ marginBottom: 4 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <ShieldCheck size={18} color="var(--accent)" />
+            <ShieldCheck size={18} color="var(--g-accent)" />
             <h2 style={{ fontSize: 16, fontWeight: 600 }}>Approval Queue</h2>
             {pending.length > 0 && (
               <span className="pill pill-warn">{pending.length} pending</span>
@@ -48,8 +48,9 @@ export function ApprovalDrawer({
           </button>
         </div>
 
-        <p style={{ fontSize: 12.5, color: "var(--text-muted)" }}>
-          Agents never send external outreach, publish content, or issue invoices without explicit operator approval.
+        <p style={{ fontSize: 12.5, color: "var(--g-muted)" }}>
+          Agents never send external outreach, publish content, or issue
+          invoices without explicit operator approval.
         </p>
 
         <div style={{ display: "flex", gap: 6 }}>
@@ -71,7 +72,7 @@ export function ApprovalDrawer({
           <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
             {pending.length === 0 ? (
               <div className="card" style={{ textAlign: "center", padding: 28 }}>
-                <p style={{ color: "var(--text-muted)" }}>
+                <p style={{ color: "var(--g-muted)" }}>
                   All clear — no actions waiting for approval.
                 </p>
               </div>
@@ -89,17 +90,19 @@ export function ApprovalDrawer({
                       }}
                     >
                       <span className="pill pill-gold">{apr.agentName}</span>
-                      <span style={{ fontSize: 11.5, color: "var(--text-dim)" }}>
+                      <span style={{ fontSize: 11.5, color: "var(--g-dim)" }}>
                         {formatRelativeTime(apr.createdAt)}
                       </span>
                     </div>
-                    <h3 style={{ fontSize: 14, fontWeight: 600, marginBottom: 4 }}>
+                    <h3
+                      style={{ fontSize: 14, fontWeight: 600, marginBottom: 4 }}
+                    >
                       {apr.title}
                     </h3>
                     <p
                       style={{
                         fontSize: 12.5,
-                        color: "var(--text-muted)",
+                        color: "var(--g-muted)",
                         marginBottom: 10,
                       }}
                     >
@@ -110,7 +113,7 @@ export function ApprovalDrawer({
                       <div
                         style={{
                           fontSize: 12,
-                          color: "var(--text-muted)",
+                          color: "var(--g-muted)",
                           marginBottom: 4,
                         }}
                       >
@@ -150,7 +153,7 @@ export function ApprovalDrawer({
                           <div
                             style={{
                               fontSize: 12,
-                              color: "var(--text)",
+                              color: "var(--g-ink)",
                               marginBottom: 6,
                             }}
                           >
@@ -159,16 +162,13 @@ export function ApprovalDrawer({
                         )}
                         {apr.payload.body && (
                           <pre
+                            className="well"
                             style={{
                               whiteSpace: "pre-wrap",
-                              fontFamily: "var(--font)",
+                              fontFamily: "var(--g-font)",
                               fontSize: 12.5,
-                              background: "var(--bg-elevated)",
-                              border: "1px solid var(--border)",
-                              borderRadius: 6,
-                              padding: 10,
                               marginBottom: 10,
-                              color: "var(--text)",
+                              color: "var(--g-ink)",
                             }}
                           >
                             {apr.payload.body}
@@ -227,7 +227,7 @@ export function ApprovalDrawer({
         {tab === "history" && (
           <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
             {history.length === 0 ? (
-              <p style={{ color: "var(--text-muted)", fontSize: 13 }}>
+              <p style={{ color: "var(--g-muted)", fontSize: 13 }}>
                 No decided approvals yet.
               </p>
             ) : (
@@ -247,12 +247,14 @@ export function ApprovalDrawer({
                     >
                       {apr.status}
                     </span>
-                    <span style={{ fontSize: 11.5, color: "var(--text-dim)" }}>
+                    <span style={{ fontSize: 11.5, color: "var(--g-dim)" }}>
                       {formatRelativeTime(apr.decidedAt || apr.createdAt)}
                     </span>
                   </div>
-                  <div style={{ fontSize: 13.5, fontWeight: 500 }}>{apr.title}</div>
-                  <div style={{ fontSize: 12, color: "var(--text-muted)" }}>
+                  <div style={{ fontSize: 13.5, fontWeight: 500 }}>
+                    {apr.title}
+                  </div>
+                  <div style={{ fontSize: 12, color: "var(--g-muted)" }}>
                     Proposed by {apr.agentName}
                   </div>
                 </div>

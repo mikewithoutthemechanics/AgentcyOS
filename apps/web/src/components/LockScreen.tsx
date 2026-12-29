@@ -23,7 +23,7 @@ export function LockScreen() {
         placeItems: "center",
         padding: 20,
         background:
-          "radial-gradient(ellipse 70% 50% at 50% 0%, rgba(212,180,131,0.1), var(--bg) 70%)",
+          "radial-gradient(ellipse 70% 50% at 50% 0%, rgba(159,198,255,0.12), var(--g-bg) 70%)",
       }}
     >
       <form
@@ -44,7 +44,7 @@ export function LockScreen() {
             <div style={{ fontWeight: 650, fontSize: 16 }}>
               {workspace.settings.workspaceName} OS
             </div>
-            <div style={{ fontSize: 12, color: "var(--text-muted)" }}>
+            <div style={{ fontSize: 12, color: "var(--g-muted)" }}>
               Operator session locked
             </div>
           </div>

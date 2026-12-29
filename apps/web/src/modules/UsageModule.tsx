@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react";
-import { Plus, Trash2, X } from "lucide-react";
+import { Plus, Send, Trash2, X } from "lucide-react";
 import { useWorkspace } from "../lib/WorkspaceContext";
 import { formatMoney, formatRelativeTime } from "../lib/format";
+import { Transaction } from "../types";
 import { DotMatrixGraphic } from "../components/ContentLabCharts";
 
 type UsageTab = "tokens" | "cash" | "providers";
@@ -21,8 +22,14 @@ const MONTHS = [
   "Dec",
 ];
 
-function buildHeatmapCells(): { week: number; day: number; level: number }[] {
-  const out: { week: number; day: number; level: number }[] = [];
+function buildHeatmapCells(): {
+  week: number;
+  day: number;
+  level: number;
+  tokens: number;
+}[] {
+  const out: { week: number; day: number; level: number; tokens: number }[] =
+    [];
   for (let w = 0; w < 52; w++) {
     for (let d = 0; d < 7; d++) {
       const recency = w > 28 ? (w - 28) / 24 : 0.12;
@@ -33,7 +40,10 @@ function buildHeatmapCells(): { week: number; day: number; level: number }[] {
       else if (score > 0.78) level = 3;
       else if (score > 0.62) level = 2;
       else if (score > 0.48) level = 1;
-      out.push({ week: w, day: d, level });
+      const tokens = Math.round(
+        level === 0 ? 120_000 * hash : level * 1_450_000 + hash * 650_000
+      );
+      out.push({ week: w, day: d, level, tokens });
     }
   }
   return out;
@@ -50,13 +60,26 @@ const HEATMAP_COLORS = [
 ];
 
 export function UsageModule({
-  onOpenApprovals: _onOpenApprovals,
+  onOpenApprovals,
 }: {
   onOpenApprovals?: () => void;
 }) {
-  const { workspace, createTransaction, deleteTransaction } = useWorkspace();
+  const {
+    workspace,
+    createTransaction,
+    updateTransaction,
+    deleteTransaction,
+    createApproval,
+    notify,
+  } = useWorkspace();
   const [tab, setTab] = useState<UsageTab>("tokens");
   const [providerFilter, setProviderFilter] = useState("all");
+  const [selectedCell, setSelectedCell] = useState<{
+    week: number;
+    day: number;
+    level: number;
+    tokens: number;
+  } | null>(HEATMAP_CELLS[HEATMAP_CELLS.length - 5]);
   const [showNew, setShowNew] = useState(false);
 
   const [txType, setTxType] = useState<"retainer" | "project" | "expense">(
@@ -74,12 +97,29 @@ export function UsageModule({
     const exp = workspace.transactions
       .filter((t) => t.type === "expense")
       .reduce((a, b) => a + Number(b.amount || 0), 0);
+    const outstanding = workspace.transactions
+      .filter(
+        (t) =>
+          t.type !== "expense" &&
+          (t.status === "sent" || t.status === "overdue" || t.status === "draft")
+      )
+      .reduce((a, b) => a + Number(b.amount || 0), 0);
     return {
       revenue: rev,
       expenses: exp,
       net: rev - exp,
+      outstanding,
     };
   }, [workspace.transactions]);
+
+  const scaleFactor =
+    providerFilter === "Anthropic"
+      ? 0.56
+      : providerFilter === "OpenAI"
+        ? 0.29
+        : providerFilter === "Groq"
+          ? 0.15
+          : 1;
 
   const tokenMetrics = useMemo(() => {
     const baseTokens = workspace.aiUsage.reduce(
@@ -90,13 +130,17 @@ export function UsageModule({
     const activeProviders = workspace.connections.filter(
       (c) => c.status === "connected" || c.status === "configured"
     ).length;
+    const annualB = (1.7 * scaleFactor).toFixed(1);
+    const thirtyM = (
+      Math.max(39.6, Number((baseTokens / 1000).toFixed(1))) * scaleFactor
+    ).toFixed(1);
     return {
-      annual: "1.7B",
-      thirtyDay: `${Math.max(39.6, Number((baseTokens / 1000).toFixed(1)))}M`,
-      totalCost,
+      annual: providerFilter === "all" ? "1.7B" : `${annualB}B`,
+      thirtyDay: `${thirtyM}M`,
+      totalCost: totalCost * scaleFactor,
       activeProviders,
     };
-  }, [workspace.aiUsage, workspace.connections]);
+  }, [workspace.aiUsage, workspace.connections, scaleFactor, providerFilter]);
 
   const filteredUsage = useMemo(() => {
     if (providerFilter === "all") return workspace.aiUsage;
@@ -113,12 +157,36 @@ export function UsageModule({
       clientOrVendor: clientOrVendor.trim() || "Client",
       description: txDesc.trim() || "Agency service",
       amount: Number(txAmount) || 0,
-      status: txType === "expense" ? "paid" : "sent",
+      status: txType === "expense" ? "paid" : "draft",
       date: txDate,
     });
     setClientOrVendor("");
     setTxDesc("");
     setShowNew(false);
+  }
+
+  async function handleRequestInvoiceApproval(tx: Transaction) {
+    await createApproval({
+      title: `Send invoice to ${tx.clientOrVendor} (${formatMoney(
+        tx.amount,
+        tx.currency || workspace.settings.currency
+      )})`,
+      description: `${tx.description} — Ledger queued invoice dispatch for sign-off.`,
+      agentId: "agt_ledger",
+      agentName: "Ledger",
+      actionType: "send_invoice",
+      payload: {
+        transactionId: tx.id,
+        to: tx.clientOrVendor,
+        subject: `Invoice: ${tx.description}`,
+        body: `Invoice for ${tx.description}\nAmount: ${formatMoney(
+          tx.amount,
+          tx.currency || workspace.settings.currency
+        )}\nDue Date: ${tx.date}`,
+      },
+    });
+    onOpenApprovals?.();
+    notify(`Queued invoice approval for ${tx.clientOrVendor}`);
   }
 
   return (
@@ -195,7 +263,11 @@ export function UsageModule({
               <div style={{ margin: "6px 0" }}>
                 <DotMatrixGraphic value={tokenMetrics.annual} height={34} />
               </div>
-              <div className="kpi-sub">across Claude, GPT-4.1 & Groq</div>
+              <div className="kpi-sub">
+                {providerFilter === "all"
+                  ? "across Claude, GPT-4.1 & Groq"
+                  : `${providerFilter} share`}
+              </div>
             </div>
             <div className="card kpi-card">
               <div className="kpi-label">Last 30d</div>
@@ -218,7 +290,10 @@ export function UsageModule({
               <div className="kpi-value tabular" style={{ color: "var(--g-ok)" }}>
                 {formatMoney(totals.net, workspace.settings.currency)}
               </div>
-              <div className="kpi-sub">Agency gross margin</div>
+              <div className="kpi-sub">
+                {formatMoney(totals.outstanding, workspace.settings.currency)}{" "}
+                pending collection
+              </div>
             </div>
           </div>
 
@@ -233,7 +308,7 @@ export function UsageModule({
                     marginTop: 2,
                   }}
                 >
-                  Daily model inference across all agents and local workers
+                  Click any cell to inspect daily model burn across workers
                 </div>
               </div>
               <div style={{ display: "flex", gap: 6 }}>
@@ -288,16 +363,36 @@ export function UsageModule({
                         const cell = HEATMAP_CELLS.find(
                           (c) => c.week === weekIdx && c.day === dayIdx
                         );
-                        const level = cell?.level ?? 0;
+                        const baseLevel = cell?.level ?? 0;
+                        const level =
+                          providerFilter === "all"
+                            ? baseLevel
+                            : Math.max(
+                                0,
+                                Math.min(
+                                  4,
+                                  Math.round(baseLevel * (scaleFactor + 0.35))
+                                )
+                              );
+                        const isSelected =
+                          selectedCell?.week === weekIdx &&
+                          selectedCell?.day === dayIdx;
                         return (
-                          <div
+                          <button
                             key={dayIdx}
+                            type="button"
+                            onClick={() => cell && setSelectedCell(cell)}
                             title={`Week ${weekIdx + 1}, Day ${
                               dayIdx + 1
-                            }: level ${level}`}
+                            }: ${Math.round(
+                              (cell?.tokens || 0) * scaleFactor
+                            ).toLocaleString()} tokens`}
                             style={{
                               borderRadius: 3,
                               background: HEATMAP_COLORS[level],
+                              outline: isSelected
+                                ? "1.5px solid #ffffff"
+                                : undefined,
                             }}
                           />
                         );
@@ -309,15 +404,35 @@ export function UsageModule({
             </div>
 
             <div
+              className="well"
               style={{
                 display: "flex",
                 justifyContent: "space-between",
                 alignItems: "center",
-                fontSize: 11.5,
-                color: "var(--g-dim)",
+                flexWrap: "wrap",
+                gap: 10,
+                fontSize: 12,
+                color: "var(--g-muted)",
               }}
             >
-              <span>Peak day: 6.4M tokens (Compliance Sprint Batch)</span>
+              {selectedCell ? (
+                <span>
+                  <strong style={{ color: "var(--g-ink)" }}>
+                    {MONTHS[Math.min(11, Math.floor(selectedCell.week / 4.35))]}{" "}
+                    · Week {selectedCell.week + 1}, Day {selectedCell.day + 1}
+                  </strong>{" "}
+                  —{" "}
+                  <span className="tabular" style={{ color: "var(--g-accent)" }}>
+                    {Math.round(
+                      selectedCell.tokens * scaleFactor
+                    ).toLocaleString()}{" "}
+                    tokens
+                  </span>{" "}
+                  ({providerFilter === "all" ? "All providers" : providerFilter})
+                </span>
+              ) : (
+                <span>Peak day: 6.4M tokens (Compliance Sprint Batch)</span>
+              )}
               <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
                 <span>Less</span>
                 {HEATMAP_COLORS.map((col, idx) => (
@@ -376,7 +491,7 @@ export function UsageModule({
                     <th>Description</th>
                     <th>Status</th>
                     <th style={{ textAlign: "right" }}>Amount</th>
-                    <th />
+                    <th style={{ textAlign: "right" }}>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -397,7 +512,25 @@ export function UsageModule({
                         {tx.description}
                       </td>
                       <td>
-                        <span className="pill">{tx.status}</span>
+                        <select
+                          className="select"
+                          style={{
+                            width: 105,
+                            padding: "3px 8px",
+                            fontSize: 12,
+                          }}
+                          value={tx.status}
+                          onChange={(e) =>
+                            updateTransaction(tx.id, {
+                              status: e.target.value as Transaction["status"],
+                            })
+                          }
+                        >
+                          <option value="draft">draft</option>
+                          <option value="sent">sent</option>
+                          <option value="paid">paid</option>
+                          <option value="overdue">overdue</option>
+                        </select>
                       </td>
                       <td
                         className="tabular"
@@ -407,12 +540,23 @@ export function UsageModule({
                         {formatMoney(tx.amount, workspace.settings.currency)}
                       </td>
                       <td style={{ textAlign: "right" }}>
-                        <button
-                          className="btn btn-ghost btn-sm"
-                          onClick={() => deleteTransaction(tx.id)}
-                        >
-                          <Trash2 size={13} />
-                        </button>
+                        <div style={{ display: "inline-flex", gap: 6 }}>
+                          {tx.type !== "expense" && tx.status === "draft" && (
+                            <button
+                              className="btn btn-sm"
+                              onClick={() => handleRequestInvoiceApproval(tx)}
+                              title="Queue invoice send in Approval Drawer"
+                            >
+                              <Send size={12} /> Invoice Gate
+                            </button>
+                          )}
+                          <button
+                            className="btn btn-ghost btn-sm"
+                            onClick={() => deleteTransaction(tx.id)}
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))}

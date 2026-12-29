@@ -80,8 +80,9 @@ interface WorkspaceContextValue {
   deleteTransaction: (id: string) => Promise<void>;
   createAgent: (input: Partial<Agent>) => Promise<Agent | null>;
   updateAgent: (id: string, patch: Partial<Agent>) => Promise<void>;
-  chatAgent: (id: string, message: string) => Promise<void>;
+  chatAgent: (id: string, message: string) => Promise<string>;
   clearAgentMessages: (id: string) => Promise<void>;
+  refresh: () => Promise<void>;
   createApproval: (input: Partial<Approval>) => Promise<void>;
   decideApproval: (
     id: string,
@@ -794,7 +795,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   );
 
   const chatAgent = useCallback(
-    async (id: string, message: string) => {
+    async (id: string, message: string): Promise<string> => {
       if (mode === "local-api") {
         const res = await apiFetch(`/api/v1/agents/${id}/chat`, {
           method: "POST",
@@ -806,11 +807,11 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
           if (data.approval) {
             notify("Approval request queued", "warn");
           }
-          return;
+          return data.reply?.content || data.assistantMessage?.content || "Done.";
         }
       }
       const agent = workspace.agents.find((a) => a.id === id);
-      if (!agent) return;
+      if (!agent) return "";
       const { workspace: nextWs, approval } = await runChatLocallyOrServerless(
         workspace,
         agent,
@@ -820,6 +821,8 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       setWorkspace(nextWs);
       writeLocalWorkspace(nextWs);
       if (approval) notify("Approval request queued", "warn");
+      const updated = nextWs.agents.find((a) => a.id === id);
+      return updated?.messages.slice(-1)[0]?.content || "";
     },
     [mode, workspace, syncFromServer, notify]
   );
@@ -1089,6 +1092,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         updateAgent,
         chatAgent,
         clearAgentMessages,
+        refresh: syncFromServer,
         createApproval,
         decideApproval,
         updateConnection,

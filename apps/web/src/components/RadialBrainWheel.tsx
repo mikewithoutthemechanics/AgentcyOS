@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowUp, ExternalLink, FileText } from "lucide-react";
+import { ArrowUp, ExternalLink, FileText, Plus, Sparkles, X } from "lucide-react";
 import { Agent, KnowledgeDoc, WorkspaceState } from "../types";
+import { useWorkspace } from "../lib/WorkspaceContext";
 import { AgentAvatar } from "./AgentAvatar";
 
 interface RadialBrainWheelProps {
@@ -30,9 +31,13 @@ export function RadialBrainWheel({
   onOpenEditor,
 }: RadialBrainWheelProps) {
   const navigate = useNavigate();
+  const { createKnowledge, chatAgent, notify } = useWorkspace();
+
   const [hoveredDept, setHoveredDept] = useState<string | null>(null);
+  const [pinnedDeptId, setPinnedDeptId] = useState<string | null>(null);
   const [hoveredLeaf, setHoveredLeaf] = useState<KnowledgeDoc | null>(null);
   const [brainAsk, setBrainAsk] = useState("");
+  const [lastQuery, setLastQuery] = useState("");
   const [brainReply, setBrainReply] = useState<{
     answer: string;
     citations: KnowledgeDoc[];
@@ -46,9 +51,10 @@ export function RadialBrainWheel({
     const ledger = workspace.agents.find((a) => a.department === "cash");
 
     const byDept = (tags: string[], fallbackMod: number) => {
-      const matched = workspace.knowledge.filter((d) =>
-        d.tags.some((t) => tags.includes(t.toLowerCase())) ||
-        tags.some((kw) => d.title.toLowerCase().includes(kw))
+      const matched = workspace.knowledge.filter(
+        (d) =>
+          d.tags.some((t) => tags.includes(t.toLowerCase())) ||
+          tags.some((kw) => d.title.toLowerCase().includes(kw))
       );
       return matched.length
         ? matched
@@ -61,7 +67,7 @@ export function RadialBrainWheel({
         label: "LEADERSHIP",
         angleDeg: -90,
         agent: atlas,
-        docs: byDept(["offer", "governance", "pinned"], 0),
+        docs: byDept(["offer", "governance", "pinned", "briefing"], 0),
         color: "#5eead4",
         extraCount: workspace.tasks.length,
       },
@@ -111,11 +117,14 @@ export function RadialBrainWheel({
     workspace.tasks.length;
 
   const q = (brainAsk || searchQuery).trim().toLowerCase();
+  const pinnedCluster = clusters.find((c) => c.id === pinnedDeptId) || null;
+  const activeDeptFocus = pinnedDeptId || hoveredDept;
 
   function handleAskBrain(e: React.FormEvent) {
     e.preventDefault();
     const prompt = brainAsk.trim();
     if (!prompt) return;
+    setLastQuery(prompt);
     const lower = prompt.toLowerCase();
     const matches = workspace.knowledge.filter(
       (d) =>
@@ -126,23 +135,21 @@ export function RadialBrainWheel({
     const chosen = matches.length ? matches : workspace.knowledge.slice(0, 2);
     if (chosen[0]) onSelectDoc(chosen[0].id);
     setBrainReply({
-      answer: chosen.length
-        ? `Found ${chosen.length} grounded Brain record${chosen.length > 1 ? "s" : ""} for "${prompt}": ${chosen
-            .map((d) => `"${d.title}"`)
-            .join(", ")}.`
-        : `No exact match for "${prompt}" yet — open Notes to capture it in the Brain.`,
+      answer: matches.length
+        ? `Found ${matches.length} grounded Brain record${
+            matches.length > 1 ? "s" : ""
+          } for "${prompt}": ${matches.map((d) => `"${d.title}"`).join(", ")}.`
+        : `No exact match for "${prompt}" yet — save it directly as a new Brain note or ask Forge to synthesize.`,
       citations: chosen,
     });
   }
 
-  // Orbit geometry inside 860 x 520 SVG
   const cx = 430;
   const cy = 248;
   const innerRadius = 104;
   const leafRadius = 164;
   const outerRingRadius = 205;
   const labelRadius = 248;
-
   const dotCount = 112;
 
   return (
@@ -183,10 +190,8 @@ export function RadialBrainWheel({
             </radialGradient>
           </defs>
 
-          {/* Ambient center glow */}
           <circle cx={cx} cy={cy} r={240} fill="url(#brainCoreGlow)" />
 
-          {/* Concentric dotted orbit ring */}
           {Array.from({ length: dotCount }).map((_, idx) => {
             const rad = (idx / dotCount) * Math.PI * 2;
             const dx = cx + Math.cos(rad) * outerRingRadius;
@@ -207,7 +212,6 @@ export function RadialBrainWheel({
             );
           })}
 
-          {/* Inner subtle ring */}
           <circle
             cx={cx}
             cy={cy}
@@ -217,14 +221,12 @@ export function RadialBrainWheel({
             strokeWidth="1"
           />
 
-          {/* Department Spokes & Fan Leaves */}
           {clusters.map((cl) => {
             const baseRad = (cl.angleDeg * Math.PI) / 180;
             const ax = cx + Math.cos(baseRad) * innerRadius;
             const ay = cy + Math.sin(baseRad) * innerRadius;
-            const isClusterActive = !hoveredDept || hoveredDept === cl.id;
+            const isClusterActive = !activeDeptFocus || activeDeptFocus === cl.id;
 
-            // Label position outside outer ring
             const lx = cx + Math.cos(baseRad) * labelRadius;
             const ly = cy + Math.sin(baseRad) * labelRadius;
             const textAnchor =
@@ -238,24 +240,22 @@ export function RadialBrainWheel({
               <g
                 key={cl.id}
                 style={{
-                  opacity: isClusterActive ? 1 : 0.28,
+                  opacity: isClusterActive ? 1 : 0.26,
                   transition: "opacity 0.2s ease",
                 }}
                 onMouseEnter={() => setHoveredDept(cl.id)}
                 onMouseLeave={() => setHoveredDept(null)}
               >
-                {/* Core spoke */}
                 <line
                   x1={cx}
                   y1={cy}
                   x2={ax}
                   y2={ay}
                   stroke={cl.color}
-                  strokeOpacity={hoveredDept === cl.id ? 0.75 : 0.32}
-                  strokeWidth={hoveredDept === cl.id ? 1.6 : 1}
+                  strokeOpacity={activeDeptFocus === cl.id ? 0.78 : 0.32}
+                  strokeWidth={activeDeptFocus === cl.id ? 1.6 : 1}
                 />
 
-                {/* Branching leaf docs */}
                 {cl.docs.slice(0, 6).map((doc, dIdx) => {
                   const spread = 0.22;
                   const count = Math.min(6, cl.docs.length);
@@ -298,7 +298,6 @@ export function RadialBrainWheel({
                   );
                 })}
 
-                {/* Outer subtle satellite dots for entities */}
                 {[-0.3, -0.15, 0, 0.15, 0.3].map((off, sIdx) => {
                   const sRad = baseRad + off;
                   const sx = cx + Math.cos(sRad) * (leafRadius + 24);
@@ -315,20 +314,17 @@ export function RadialBrainWheel({
                   );
                 })}
 
-                {/* Department Outer Label */}
                 <text
                   x={lx}
                   y={ly - 4}
                   textAnchor={textAnchor}
-                  fill="#ecf2fa"
+                  fill={pinnedDeptId === cl.id ? "#9fc6ff" : "#ecf2fa"}
                   fontSize="11.5"
                   fontWeight="500"
                   letterSpacing="0.16em"
                   style={{ cursor: "pointer" }}
                   onClick={() =>
-                    cl.agent
-                      ? navigate(`/agents?agent=${cl.agent.id}`)
-                      : undefined
+                    setPinnedDeptId((cur) => (cur === cl.id ? null : cl.id))
                   }
                 >
                   {cl.label}
@@ -339,6 +335,10 @@ export function RadialBrainWheel({
                   textAnchor={textAnchor}
                   fill="#737c8b"
                   fontSize="10.5"
+                  style={{ cursor: "pointer" }}
+                  onClick={() =>
+                    setPinnedDeptId((cur) => (cur === cl.id ? null : cl.id))
+                  }
                 >
                   {cl.agent ? "1 agent" : "0 agents"} ·{" "}
                   {cl.docs.length + cl.extraCount} items
@@ -347,7 +347,6 @@ export function RadialBrainWheel({
             );
           })}
 
-          {/* Central Glass Workspace Sphere */}
           <g>
             <circle
               cx={cx}
@@ -381,7 +380,6 @@ export function RadialBrainWheel({
           </g>
         </svg>
 
-        {/* Crisp HTML Agent Avatar Badges positioned cleanly over the SVG orbit */}
         {clusters.map((cl) => {
           const rad = (cl.angleDeg * Math.PI) / 180;
           const pctX = ((cx + Math.cos(rad) * innerRadius) / 860) * 100;
@@ -393,7 +391,9 @@ export function RadialBrainWheel({
               type="button"
               onMouseEnter={() => setHoveredDept(cl.id)}
               onMouseLeave={() => setHoveredDept(null)}
-              onClick={() => navigate(`/agents?agent=${cl.agent!.id}`)}
+              onClick={() =>
+                setPinnedDeptId((cur) => (cur === cl.id ? null : cl.id))
+              }
               title={`${cl.agent.name} · ${cl.agent.role}`}
               style={{
                 position: "absolute",
@@ -403,7 +403,7 @@ export function RadialBrainWheel({
                 borderRadius: "50%",
                 padding: 0,
                 boxShadow:
-                  hoveredDept === cl.id
+                  activeDeptFocus === cl.id
                     ? "0 0 18px rgba(159, 198, 255, 0.45)"
                     : "0 4px 12px rgba(0, 0, 0, 0.45)",
               }}
@@ -417,7 +417,7 @@ export function RadialBrainWheel({
           );
         })}
 
-        {/* Floating leaf preview on hover */}
+        {/* Floating leaf preview */}
         {hoveredLeaf && (
           <div
             style={{
@@ -444,9 +444,124 @@ export function RadialBrainWheel({
             </div>
           </div>
         )}
+
+        {/* Pinned Department Inspector Panel */}
+        {pinnedCluster && (
+          <div
+            style={{
+              position: "absolute",
+              top: 12,
+              left: 12,
+              width: 290,
+              background: "var(--g-float)",
+              border: "1px solid var(--g-line-strong)",
+              borderRadius: 16,
+              padding: 14,
+              backdropFilter: "blur(18px)",
+              display: "grid",
+              gap: 10,
+            }}
+          >
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+              }}
+            >
+              <span
+                style={{
+                  fontSize: 11.5,
+                  fontWeight: 600,
+                  letterSpacing: "0.1em",
+                }}
+              >
+                {pinnedCluster.label}
+              </span>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => setPinnedDeptId(null)}
+              >
+                <X size={13} />
+              </button>
+            </div>
+            {pinnedCluster.agent && (
+              <div
+                className="item-card"
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  padding: "8px 10px",
+                }}
+              >
+                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                  <AgentAvatar
+                    id={pinnedCluster.agent.id}
+                    department={pinnedCluster.agent.department}
+                    size={28}
+                  />
+                  <div>
+                    <div style={{ fontSize: 12.5, fontWeight: 600 }}>
+                      {pinnedCluster.agent.name}
+                    </div>
+                    <div style={{ fontSize: 11, color: "var(--g-dim)" }}>
+                      {pinnedCluster.agent.role}
+                    </div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() =>
+                    navigate(`/agents?agent=${pinnedCluster.agent!.id}`)
+                  }
+                >
+                  Chat
+                </button>
+              </div>
+            )}
+            <div style={{ display: "grid", gap: 5 }}>
+              {pinnedCluster.docs.slice(0, 4).map((d) => (
+                <button
+                  key={d.id}
+                  type="button"
+                  className="item-card"
+                  style={{
+                    textAlign: "left",
+                    padding: "7px 10px",
+                    fontSize: 12,
+                  }}
+                  onClick={() => {
+                    onSelectDoc(d.id);
+                    onOpenEditor(d.id);
+                  }}
+                >
+                  {d.title}
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              onClick={async () => {
+                await createKnowledge({
+                  title: `${pinnedCluster.label} Playbook Note`,
+                  category: "SOP",
+                  tags: [pinnedCluster.id.toLowerCase()],
+                  content: `# ${pinnedCluster.label} SOP\n\n- Captured from Brain Wheel`,
+                });
+                onOpenEditor();
+              }}
+            >
+              <Plus size={12} /> Add {pinnedCluster.label} Note
+            </button>
+          </div>
+        )}
       </div>
 
-      {/* Answer banner if user queried the brain */}
+      {/* Answer banner */}
       {brainReply && (
         <div
           className="well"
@@ -460,7 +575,7 @@ export function RadialBrainWheel({
           }}
         >
           <span style={{ fontSize: 12.5 }}>{brainReply.answer}</span>
-          <div style={{ display: "flex", gap: 6 }}>
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
             {brainReply.citations.slice(0, 2).map((doc) => (
               <button
                 key={doc.id}
@@ -468,15 +583,50 @@ export function RadialBrainWheel({
                 className="btn btn-sm btn-accent"
                 onClick={() => onOpenEditor(doc.id)}
               >
-                <FileText size={12} /> Open{" "}
+                <FileText size={12} />{" "}
                 {doc.title.length > 20 ? `${doc.title.slice(0, 18)}…` : doc.title}
               </button>
             ))}
+            {lastQuery && (
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={async () => {
+                  const forge =
+                    workspace.agents.find((a) => a.department === "knowledge") ||
+                    workspace.agents[0];
+                  if (forge) {
+                    await chatAgent(forge.id, lastQuery);
+                    notify("Forge answered in Agent Chat");
+                    navigate(`/agents?agent=${forge.id}`);
+                  }
+                }}
+              >
+                <Sparkles size={12} /> Ask Forge
+              </button>
+            )}
+            {lastQuery && (
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={async () => {
+                  await createKnowledge({
+                    title: lastQuery.slice(0, 64),
+                    category: "Note",
+                    tags: ["brain-capture"],
+                    content: `# ${lastQuery}\n\nCaptured via Brain Wheel search.`,
+                  });
+                  onOpenEditor();
+                }}
+              >
+                <Plus size={12} /> Save as Note
+              </button>
+            )}
           </div>
         </div>
       )}
 
-      {/* Bottom Live indicator + Ask what the brain knows bar */}
+      {/* Bottom Live indicator + Ask bar */}
       <div
         style={{
           display: "flex",
@@ -497,6 +647,9 @@ export function RadialBrainWheel({
               }}
             />
             Live
+          </span>
+          <span style={{ fontSize: 11.5, color: "var(--g-dim)" }}>
+            Click any department spoke or leaf dot to inspect
           </span>
         </div>
 

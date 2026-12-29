@@ -1,8 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
+  ChevronLeft,
+  ChevronRight,
   LayoutGrid,
   List,
+  Play,
   Plus,
   Search,
   Send,
@@ -11,11 +14,47 @@ import {
   X,
 } from "lucide-react";
 import { useWorkspace } from "../lib/WorkspaceContext";
-import { formatMoney, formatRelativeTime } from "../lib/format";
+import { formatMoney, formatRelativeTime, uid } from "../lib/format";
 import { ProspectStage } from "../types";
 import { DotMatrixGraphic } from "../components/ContentLabCharts";
 
 type FunnelTab = "overview" | "prospects" | "campaigns" | "messages";
+
+interface FunnelCampaign {
+  id: string;
+  name: string;
+  segment: string;
+  channel: string;
+  active: boolean;
+  touches: number;
+  replies: number;
+  pitch: string;
+}
+
+const DEFAULT_CAMPAIGNS: FunnelCampaign[] = [
+  {
+    id: "cmp_1",
+    name: "SA Financial Services Sprint",
+    segment: "FSCA & Boutique Wealth Practices",
+    channel: "Email + LinkedIn",
+    active: true,
+    touches: 38,
+    replies: 4,
+    pitch:
+      "14-Day POPIA & FIC Compliance Evidence Pack Sprint — R42,000 fixed scope with operator approval gates.",
+  },
+  {
+    id: "cmp_2",
+    name: "B2B Ops Retainer Follow-Up",
+    segment: "Mid-Market Legal & MedTech",
+    channel: "Email",
+    active: true,
+    touches: 22,
+    replies: 2,
+    pitch:
+      "Save 12-15 operator hours/week on client intake triage & audit packs without autonomous risk.",
+  },
+];
 
 const STAGES: { key: ProspectStage; label: string }[] = [
   { key: "lead", label: "Lead" },
@@ -27,8 +66,10 @@ const STAGES: { key: ProspectStage; label: string }[] = [
 ];
 
 const WEEKDAYS = ["M", "T", "W", "T", "F", "S", "S"];
-const TOUCH_SERIES = [4, 7, 10, 12, 15, 19, 24];
-const REPLY_BARS = [1, 2, 1, 4, 2, 5, 3];
+const TOUCH_SERIES_7D = [4, 7, 10, 12, 15, 19, 24];
+const TOUCH_SERIES_30D = [18, 28, 34, 48, 56, 62, 74];
+const REPLY_BARS_7D = [1, 2, 1, 4, 2, 5, 3];
+const REPLY_BARS_30D = [3, 4, 2, 5, 4, 5, 4];
 
 export function ProspectsModule({
   onOpenApprovals,
@@ -49,10 +90,34 @@ export function ProspectsModule({
   const [tab, setTab] = useState<FunnelTab>(() =>
     searchParams.get("id") ? "prospects" : "overview"
   );
+  const [windowMode, setWindowMode] = useState<"7d" | "30d">("7d");
   const [view, setView] = useState<"board" | "list">("board");
   const [search, setSearch] = useState("");
   const [showNew, setShowNew] = useState(false);
+  const [showNewCampaign, setShowNewCampaign] = useState(false);
 
+  const [campaigns, setCampaigns] = useState<FunnelCampaign[]>(() => {
+    try {
+      const raw = localStorage.getItem("agentcyos_funnel_campaigns_v1");
+      if (raw) return JSON.parse(raw);
+    } catch {
+      // ignore
+    }
+    return DEFAULT_CAMPAIGNS;
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        "agentcyos_funnel_campaigns_v1",
+        JSON.stringify(campaigns)
+      );
+    } catch {
+      // ignore
+    }
+  }, [campaigns]);
+
+  // New Prospect Form
   const [contactName, setContactName] = useState("");
   const [company, setCompany] = useState("");
   const [contactEmail, setContactEmail] = useState("");
@@ -60,9 +125,19 @@ export function ProspectsModule({
   const [source, setSource] = useState("LinkedIn Inbound");
   const [notes, setNotes] = useState("");
 
+  // New Campaign Form
+  const [cmpName, setCmpName] = useState("");
+  const [cmpSegment, setCmpSegment] = useState("");
+  const [cmpChannel, setCmpChannel] = useState("Email + LinkedIn");
+  const [cmpPitch, setCmpPitch] = useState("");
+
+  // Drawer Editor
   const [drafting, setDrafting] = useState(false);
   const [draftSubject, setDraftSubject] = useState("");
   const [draftBody, setDraftBody] = useState("");
+  const [edNextAction, setEdNextAction] = useState("");
+  const [edNextDate, setEdNextDate] = useState("");
+  const [edNotes, setEdNotes] = useState("");
 
   const selectedId = searchParams.get("id") || "";
   const activeProspect =
@@ -76,6 +151,9 @@ export function ProspectsModule({
 
   useEffect(() => {
     if (activeProspect) {
+      setEdNextAction(activeProspect.nextAction || "");
+      setEdNextDate(activeProspect.nextActionDate || "");
+      setEdNotes(activeProspect.notes || "");
       setDraftSubject(
         `Quick thought on ${activeProspect.company} compliance workflows`
       );
@@ -113,12 +191,19 @@ export function ProspectsModule({
   ).length;
   const wonCount = workspace.prospects.filter((p) => p.stage === "won").length;
 
-  const touchesCount = Math.max(24, workspace.prospects.length * 10);
-  const repliesCount = Math.max(
-    3,
-    workspace.prospects.filter((p) => p.stage !== "lead").length
-  );
+  const baseTouches = campaigns.reduce((a, b) => a + b.touches, 0);
+  const baseReplies = campaigns.reduce((a, b) => a + b.replies, 0);
+  const touchesCount =
+    windowMode === "7d"
+      ? Math.max(24, baseTouches)
+      : Math.max(85, baseTouches * 3);
+  const repliesCount =
+    windowMode === "7d"
+      ? Math.max(3, baseReplies)
+      : Math.max(11, baseReplies * 3);
   const replyPct = Math.round((repliesCount / touchesCount) * 100);
+  const touchSeries = windowMode === "7d" ? TOUCH_SERIES_7D : TOUCH_SERIES_30D;
+  const replyBars = windowMode === "7d" ? REPLY_BARS_7D : REPLY_BARS_30D;
 
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
@@ -138,6 +223,61 @@ export function ProspectsModule({
     setNotes("");
     setShowNew(false);
     setTab("prospects");
+  }
+
+  function handleCreateCampaign(e: React.FormEvent) {
+    e.preventDefault();
+    if (!cmpName.trim()) return;
+    setCampaigns((prev) => [
+      {
+        id: uid("cmp"),
+        name: cmpName.trim(),
+        segment: cmpSegment.trim() || "Target SMB Accounts",
+        channel: cmpChannel,
+        active: true,
+        touches: 0,
+        replies: 0,
+        pitch:
+          cmpPitch.trim() ||
+          "14-day Automation Sprint with guaranteed hours saved and approval gate governance.",
+      },
+      ...prev,
+    ]);
+    setCmpName("");
+    setCmpSegment("");
+    setCmpPitch("");
+    setShowNewCampaign(false);
+    notify("Campaign created");
+  }
+
+  async function handleRunCampaignPass(cmp?: FunnelCampaign) {
+    const target =
+      workspace.prospects.find(
+        (p) => p.stage !== "won" && p.stage !== "lost"
+      ) || workspace.prospects[0];
+    if (!target) {
+      notify("Add a prospect first", "warn");
+      return;
+    }
+    const scout =
+      workspace.agents.find((a) => a.department === "prospects") ||
+      workspace.agents[0];
+    if (scout) {
+      await chatAgent(
+        scout.id,
+        `Draft outreach email for ${target.contactName || target.company} at ${target.company}${
+          cmp ? ` (${cmp.name})` : ""
+        }`
+      );
+    }
+    if (cmp) {
+      setCampaigns((prev) =>
+        prev.map((c) =>
+          c.id === cmp.id ? { ...c, touches: c.touches + 1 } : c
+        )
+      );
+    }
+    notify(`Scout queued outreach pass for ${target.company}`);
   }
 
   async function handleAskScoutDraft() {
@@ -176,6 +316,13 @@ export function ProspectsModule({
     onOpenApprovals();
   }
 
+  function stepStage(prospectId: string, current: ProspectStage, delta: -1 | 1) {
+    const idx = STAGES.findIndex((s) => s.key === current);
+    const nextIdx = idx + delta;
+    if (nextIdx < 0 || nextIdx >= STAGES.length) return;
+    updateProspect(prospectId, { stage: STAGES[nextIdx].key });
+  }
+
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
       {/* Top Header */}
@@ -210,7 +357,7 @@ export function ProspectsModule({
               [
                 ["overview", "Overview", null],
                 ["prospects", "Prospects", workspace.prospects.length],
-                ["campaigns", "Campaigns", 2],
+                ["campaigns", "Campaigns", campaigns.length],
                 ["messages", "Messages", workspace.approvals.length],
               ] as [FunnelTab, string, number | null][]
             ).map(([id, label, count]) => {
@@ -310,7 +457,6 @@ export function ProspectsModule({
       {tab === "overview" && (
         <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
           <div className="grid-4">
-            {/* Touches Step Line Card */}
             <div
               className="card"
               style={{
@@ -330,7 +476,15 @@ export function ProspectsModule({
                 <span style={{ fontSize: 13, color: "var(--g-muted)" }}>
                   Touches
                 </span>
-                <span className="pill">7d</span>
+                <button
+                  type="button"
+                  className="pill"
+                  onClick={() =>
+                    setWindowMode((w) => (w === "7d" ? "30d" : "7d"))
+                  }
+                >
+                  {windowMode}
+                </button>
               </div>
               <DotMatrixGraphic value={`${touchesCount}`} height={38} />
               <svg viewBox="0 0 210 68" style={{ width: "100%", height: 68 }}>
@@ -338,15 +492,20 @@ export function ProspectsModule({
                   fill="none"
                   stroke="#9fc6ff"
                   strokeWidth="1.8"
-                  points={TOUCH_SERIES.map(
-                    (val, idx) => `${15 + idx * 30},${54 - val * 1.9}`
-                  ).join(" ")}
+                  points={touchSeries
+                    .map(
+                      (val, idx) =>
+                        `${15 + idx * 30},${
+                          54 - (val / Math.max(...touchSeries)) * 42
+                        }`
+                    )
+                    .join(" ")}
                 />
-                {TOUCH_SERIES.map((val, idx) => (
+                {touchSeries.map((val, idx) => (
                   <g key={idx}>
                     <circle
                       cx={15 + idx * 30}
-                      cy={54 - val * 1.9}
+                      cy={54 - (val / Math.max(...touchSeries)) * 42}
                       r={2.5}
                       fill="#ecf2fa"
                     />
@@ -364,7 +523,6 @@ export function ProspectsModule({
               </svg>
             </div>
 
-            {/* Replies Dot-Matrix Column Card */}
             <div
               className="card"
               style={{
@@ -396,7 +554,7 @@ export function ProspectsModule({
                   padding: "0 6px",
                 }}
               >
-                {REPLY_BARS.map((count, dIdx) => (
+                {replyBars.map((count, dIdx) => (
                   <div
                     key={dIdx}
                     style={{
@@ -436,7 +594,6 @@ export function ProspectsModule({
               </div>
             </div>
 
-            {/* Pipeline Value Card */}
             <div className="card kpi-card">
               <div className="kpi-label">Active Pipeline</div>
               <div className="kpi-value tabular">
@@ -447,7 +604,6 @@ export function ProspectsModule({
               </div>
             </div>
 
-            {/* Scout Dispatch Card */}
             <div
               className="card"
               style={{
@@ -460,7 +616,7 @@ export function ProspectsModule({
               <div>
                 <div className="kpi-label">Scout Outbound Pace</div>
                 <div style={{ fontSize: 14, fontWeight: 600, marginTop: 6 }}>
-                  Daily Regulated SMB Sprint
+                  {campaigns.filter((c) => c.active).length} Active Campaigns
                 </div>
                 <div
                   style={{
@@ -472,12 +628,20 @@ export function ProspectsModule({
                   All outbound sends stop at the Approval Gate before delivery.
                 </div>
               </div>
-              <button
-                className="btn btn-primary btn-sm"
-                onClick={() => setTab("prospects")}
-              >
-                Open Prospect Pipeline
-              </button>
+              <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                <button
+                  className="btn btn-primary btn-sm"
+                  onClick={() => handleRunCampaignPass(campaigns[0])}
+                >
+                  <Play size={12} /> Run Scout Pass
+                </button>
+                <button
+                  className="btn btn-sm"
+                  onClick={() => setTab("prospects")}
+                >
+                  Board
+                </button>
+              </div>
             </div>
           </div>
 
@@ -590,7 +754,7 @@ export function ProspectsModule({
 
           {view === "board" ? (
             <div className="kanban-board">
-              {STAGES.map((st) => {
+              {STAGES.map((st, sIdx) => {
                 const cards = filtered.filter((p) => p.stage === st.key);
                 return (
                   <div key={st.key} className="kanban-col">
@@ -608,11 +772,15 @@ export function ProspectsModule({
                       <span className="pill">{cards.length}</span>
                     </div>
                     {cards.map((p) => (
-                      <button
+                      <div
                         key={p.id}
-                        type="button"
                         className="item-card"
-                        style={{ textAlign: "left" }}
+                        style={{
+                          cursor: "pointer",
+                          display: "flex",
+                          flexDirection: "column",
+                          gap: 6,
+                        }}
                         onClick={() => setSearchParams({ id: p.id })}
                       >
                         <div style={{ fontWeight: 600, fontSize: 13 }}>
@@ -622,16 +790,49 @@ export function ProspectsModule({
                           {p.contactName}
                         </div>
                         <div
-                          className="tabular"
                           style={{
-                            marginTop: 6,
-                            fontSize: 12,
-                            color: "var(--g-accent)",
+                            display: "flex",
+                            justifyContent: "space-between",
+                            alignItems: "center",
+                            marginTop: 2,
                           }}
                         >
-                          {formatMoney(p.dealValue, workspace.settings.currency)}
+                          <span
+                            className="tabular"
+                            style={{ fontSize: 12, color: "var(--g-accent)" }}
+                          >
+                            {formatMoney(
+                              p.dealValue,
+                              workspace.settings.currency
+                            )}
+                          </span>
+                          <div
+                            style={{ display: "flex", gap: 3 }}
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <button
+                              type="button"
+                              className="btn btn-ghost btn-sm"
+                              style={{ padding: "2px 4px" }}
+                              disabled={sIdx === 0}
+                              onClick={() => stepStage(p.id, p.stage, -1)}
+                              title="Move back"
+                            >
+                              <ChevronLeft size={12} />
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-ghost btn-sm"
+                              style={{ padding: "2px 4px" }}
+                              disabled={sIdx === STAGES.length - 1}
+                              onClick={() => stepStage(p.id, p.stage, 1)}
+                              title="Advance stage"
+                            >
+                              <ChevronRight size={12} />
+                            </button>
+                          </div>
                         </div>
-                      </button>
+                      </div>
                     ))}
                   </div>
                 );
@@ -646,7 +847,7 @@ export function ProspectsModule({
                       <th>Company</th>
                       <th>Contact</th>
                       <th>Stage</th>
-                      <th>Source</th>
+                      <th>Next Action</th>
                       <th style={{ textAlign: "right" }}>Value</th>
                     </tr>
                   </thead>
@@ -662,7 +863,9 @@ export function ProspectsModule({
                         <td>
                           <span className="pill">{p.stage}</span>
                         </td>
-                        <td style={{ color: "var(--g-muted)" }}>{p.source}</td>
+                        <td style={{ color: "var(--g-muted)", fontSize: 12.5 }}>
+                          {p.nextAction || p.source}
+                        </td>
                         <td
                           className="tabular"
                           style={{ textAlign: "right", fontWeight: 600 }}
@@ -684,25 +887,104 @@ export function ProspectsModule({
 
       {/* TAB: CAMPAIGNS */}
       {tab === "campaigns" && (
-        <div className="grid-2">
-          <div className="card">
-            <div className="card-header">
-              <span className="card-title">SA Financial Services Sprint</span>
-              <span className="pill pill-ok">Active</span>
-            </div>
-            <p style={{ fontSize: 13, color: "var(--g-muted)" }}>
-              Targeting boutique wealth & FSCA practices with the 14-day POPIA
-              Compliance Evidence Pack Sprint.
-            </p>
+        <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+          <div className="card-header" style={{ marginBottom: 0 }}>
+            <span className="card-title">
+              Outbound Sequences ({campaigns.length})
+            </span>
+            <button
+              className="btn btn-primary btn-sm"
+              onClick={() => setShowNewCampaign(true)}
+            >
+              <Plus size={13} /> New Campaign
+            </button>
           </div>
-          <div className="card">
-            <div className="card-header">
-              <span className="card-title">B2B Ops Retainer Follow-Up</span>
-              <span className="pill pill-ok">Active</span>
-            </div>
-            <p style={{ fontSize: 13, color: "var(--g-muted)" }}>
-              Automated Scout follow-ups gated through Operator Approvals.
-            </p>
+          <div className="grid-2">
+            {campaigns.map((cmp) => (
+              <div
+                key={cmp.id}
+                className="card"
+                style={{
+                  display: "flex",
+                  flexDirection: "column",
+                  justifyContent: "space-between",
+                  gap: 12,
+                }}
+              >
+                <div>
+                  <div
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      marginBottom: 8,
+                    }}
+                  >
+                    <span style={{ fontWeight: 600, fontSize: 15 }}>
+                      {cmp.name}
+                    </span>
+                    <button
+                      type="button"
+                      className={`pill ${cmp.active ? "pill-ok" : ""}`}
+                      onClick={() =>
+                        setCampaigns((prev) =>
+                          prev.map((x) =>
+                            x.id === cmp.id ? { ...x, active: !x.active } : x
+                          )
+                        )
+                      }
+                    >
+                      {cmp.active ? "Active" : "Paused"}
+                    </button>
+                  </div>
+                  <div
+                    style={{
+                      fontSize: 12,
+                      color: "var(--g-dim)",
+                      marginBottom: 8,
+                    }}
+                  >
+                    {cmp.segment} · {cmp.channel}
+                  </div>
+                  <p style={{ fontSize: 13, color: "var(--g-muted)" }}>
+                    {cmp.pitch}
+                  </p>
+                </div>
+
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    paddingTop: 8,
+                    borderTop: "1px solid var(--g-line)",
+                  }}
+                >
+                  <div style={{ fontSize: 12, color: "var(--g-muted)" }}>
+                    <span className="tabular">{cmp.touches}</span> touches ·{" "}
+                    <span className="tabular">{cmp.replies}</span> replies
+                  </div>
+                  <div style={{ display: "flex", gap: 6 }}>
+                    <button
+                      className="btn btn-primary btn-sm"
+                      onClick={() => handleRunCampaignPass(cmp)}
+                    >
+                      <Play size={12} /> Run Pass
+                    </button>
+                    <button
+                      className="btn btn-ghost btn-sm"
+                      onClick={() =>
+                        setCampaigns((prev) =>
+                          prev.filter((x) => x.id !== cmp.id)
+                        )
+                      }
+                    >
+                      <Trash2 size={13} />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ))}
           </div>
         </div>
       )}
@@ -710,7 +992,12 @@ export function ProspectsModule({
       {/* TAB: MESSAGES */}
       {tab === "messages" && (
         <div className="card" style={{ display: "grid", gap: 10 }}>
-          <div className="card-title">Gated Outreach & Dispatch Queue</div>
+          <div className="card-header" style={{ marginBottom: 0 }}>
+            <span className="card-title">Gated Outreach & Dispatch Queue</span>
+            <button className="btn btn-sm" onClick={onOpenApprovals}>
+              Open Full Drawer
+            </button>
+          </div>
           {workspace.approvals.map((ap) => (
             <div
               key={ap.id}
@@ -752,7 +1039,7 @@ export function ProspectsModule({
         >
           <div
             className="drawer-panel"
-            style={{ width: "min(520px, 100%)" }}
+            style={{ width: "min(540px, 100%)" }}
             onClick={(e) => e.stopPropagation()}
           >
             <div
@@ -822,6 +1109,58 @@ export function ProspectsModule({
                       })
                     }
                   />
+                </div>
+              </div>
+
+              <div className="grid-2">
+                <div>
+                  <label className="label">Next Action</label>
+                  <input
+                    className="input"
+                    value={edNextAction}
+                    onChange={(e) => setEdNextAction(e.target.value)}
+                    placeholder="Send proposal deck"
+                  />
+                </div>
+                <div>
+                  <label className="label">Target Date</label>
+                  <input
+                    type="date"
+                    className="input"
+                    value={edNextDate}
+                    onChange={(e) => setEdNextDate(e.target.value)}
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="label">Account Notes</label>
+                <textarea
+                  className="textarea"
+                  rows={3}
+                  value={edNotes}
+                  onChange={(e) => setEdNotes(e.target.value)}
+                />
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "flex-end",
+                    marginTop: 6,
+                  }}
+                >
+                  <button
+                    className="btn btn-sm"
+                    onClick={async () => {
+                      await updateProspect(activeProspect.id, {
+                        nextAction: edNextAction,
+                        nextActionDate: edNextDate,
+                        notes: edNotes,
+                      });
+                      notify("Prospect details saved");
+                    }}
+                  >
+                    Save Account Details
+                  </button>
                 </div>
               </div>
 
@@ -971,6 +1310,82 @@ export function ProspectsModule({
               </button>
               <button type="submit" className="btn btn-primary">
                 Add Prospect
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* MODAL: New Campaign */}
+      {showNewCampaign && (
+        <div
+          className="modal-backdrop"
+          onClick={() => setShowNewCampaign(false)}
+        >
+          <form
+            className="modal-box"
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={handleCreateCampaign}
+            style={{ display: "grid", gap: 12 }}
+          >
+            <div className="card-header" style={{ marginBottom: 0 }}>
+              <h2 style={{ fontSize: 16, fontWeight: 600 }}>New Campaign</h2>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => setShowNewCampaign(false)}
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <div>
+              <label className="label">Campaign Name</label>
+              <input
+                required
+                className="input"
+                value={cmpName}
+                onChange={(e) => setCmpName(e.target.value)}
+                placeholder="e.g. Q1 Wealth Compliance Outreach"
+              />
+            </div>
+            <div className="grid-2">
+              <div>
+                <label className="label">Target Segment</label>
+                <input
+                  className="input"
+                  value={cmpSegment}
+                  onChange={(e) => setCmpSegment(e.target.value)}
+                  placeholder="Advisory firms 10-50 seats"
+                />
+              </div>
+              <div>
+                <label className="label">Channel</label>
+                <input
+                  className="input"
+                  value={cmpChannel}
+                  onChange={(e) => setCmpChannel(e.target.value)}
+                />
+              </div>
+            </div>
+            <div>
+              <label className="label">Core Offer Pitch</label>
+              <textarea
+                className="textarea"
+                rows={3}
+                value={cmpPitch}
+                onChange={(e) => setCmpPitch(e.target.value)}
+              />
+            </div>
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => setShowNewCampaign(false)}
+              >
+                Cancel
+              </button>
+              <button type="submit" className="btn btn-primary">
+                Launch Campaign
               </button>
             </div>
           </form>

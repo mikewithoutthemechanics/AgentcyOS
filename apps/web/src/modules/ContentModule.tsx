@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
   Activity,
+  CheckCheck,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -51,6 +52,14 @@ interface LabExperiment {
   date: string;
 }
 
+interface PlaybookRule {
+  id: string;
+  title: string;
+  lift: string;
+  summary: string;
+  channel: ContentChannel;
+}
+
 const LAB_STORAGE_KEY = "agentcyos_content_lab_v2";
 
 const DEFAULT_SOURCES: LabSource[] = [
@@ -63,7 +72,8 @@ const DEFAULT_SOURCES: LabSource[] = [
     x: 190,
     y: 118,
     reach: "42K/post",
-    signal: "Gemini 4 opened a window 30 hours ago; 2 tracked creators covered it, first looks broke out.",
+    signal:
+      "Gemini 4 opened a window 30 hours ago; 2 tracked creators covered it, first looks broke out.",
     featured: true,
     unread: true,
   },
@@ -76,7 +86,8 @@ const DEFAULT_SOURCES: LabSource[] = [
     x: 132,
     y: 132,
     reach: "61K/post",
-    signal: "6.2x breakout on real-world operator triage scripts with approval gates.",
+    signal:
+      "6.2x breakout on real-world operator triage scripts with approval gates.",
     featured: true,
     unread: true,
   },
@@ -89,7 +100,8 @@ const DEFAULT_SOURCES: LabSource[] = [
     x: 214,
     y: 162,
     reach: "34K imp",
-    signal: "5.2x saves on local-first client evidence collection walkthrough.",
+    signal:
+      "5.2x saves on local-first client evidence collection walkthrough.",
     featured: true,
     unread: false,
   },
@@ -114,7 +126,8 @@ const DEFAULT_SOURCES: LabSource[] = [
     x: 245,
     y: 56,
     reach: "18K/post",
-    signal: "R42,000 Compliance Sprint breakdown outperformed generic tips 2.8x.",
+    signal:
+      "R42,000 Compliance Sprint breakdown outperformed generic tips 2.8x.",
     unread: false,
   },
   {
@@ -126,7 +139,8 @@ const DEFAULT_SOURCES: LabSource[] = [
     x: 168,
     y: 44,
     reach: "15K/post",
-    signal: "Human-in-the-loop screenshots doubled inbound demo requests.",
+    signal:
+      "Human-in-the-loop screenshots doubled inbound demo requests.",
     unread: false,
   },
 ];
@@ -135,7 +149,8 @@ const DEFAULT_EXPERIMENTS: LabExperiment[] = [
   {
     id: "exp_1",
     title: "Exact hours-saved hook vs generic automation hook",
-    hypothesis: "Leading with specific hours saved (15 hrs/wk) drives 2x more profile DMs.",
+    hypothesis:
+      "Leading with specific hours saved (15 hrs/wk) drives 2x more profile DMs.",
     channel: "LinkedIn",
     result: "Winner: 4.1% CTR & 6 inbound discovery calls",
     delta: "+112%",
@@ -144,7 +159,8 @@ const DEFAULT_EXPERIMENTS: LabExperiment[] = [
   {
     id: "exp_2",
     title: "Approval Gate UI screenshot in Newsletter",
-    hypothesis: "Showing the 1-click sign-off drawer removes compliance risk objection.",
+    hypothesis:
+      "Showing the 1-click sign-off drawer removes compliance risk objection.",
     channel: "Newsletter",
     result: "48% open rate · 14 replies asking for pilot spec",
     delta: "+28%",
@@ -152,25 +168,51 @@ const DEFAULT_EXPERIMENTS: LabExperiment[] = [
   },
 ];
 
-const BREAKOUT_POINTS: BreakoutPoint[] = [
-  { id: "bp_1", dayOffset: 1.2, ratio: 4.8, label: "Workflow teardown", creator: "@automateyourshop", multiplier: "4.8x", isBreakout: true },
-  { id: "bp_2", dayOffset: 2.1, ratio: 1.4, label: "POPIA checklist", creator: "@capeopsweekly", multiplier: "1.4x" },
-  { id: "bp_3", dayOffset: 3.1, ratio: 3.8, label: "Audit pack demo", creator: "@frontdeskfixes", multiplier: "3.8x", isBreakout: true },
-  { id: "bp_4", dayOffset: 4.0, ratio: 4.6, label: "Agent intake flow", creator: "@dentalmarketingdaily", multiplier: "4.6x", isBreakout: true },
-  { id: "bp_5", dayOffset: 5.2, ratio: 0.7, label: "Tool round-up", creator: "@quill_radar", multiplier: "0.7x" },
-  { id: "bp_6", dayOffset: 6.1, ratio: 1.1, label: "Pricing note", creator: "@capeopsweekly", multiplier: "1.1x" },
-  { id: "bp_7", dayOffset: 7.4, ratio: 6.2, label: "Gemini 4 first look & skills", creator: "@automateyourshop", multiplier: "6.2x", isBreakout: true },
-  { id: "bp_8", dayOffset: 8.6, ratio: 5.2, label: "Gemini 4 evidence triage", creator: "@frontdeskfixes", multiplier: "5.2x", isBreakout: true },
-  { id: "bp_9", dayOffset: 9.8, ratio: 5.2, label: "Practice automation first look", creator: "@dentalmarketingdaily", multiplier: "5.2x", isBreakout: true },
-  { id: "bp_10", dayOffset: 10.9, ratio: 3.4, label: "Claude Code skills preview", creator: "@thelocalgrowthlab", multiplier: "3.4x", isBreakout: true },
-  { id: "bp_11", dayOffset: 12.1, ratio: 4.3, label: "Local-first agency stack", creator: "@automateyourshop", multiplier: "4.3x", isBreakout: true },
-  { id: "bp_12", dayOffset: 13.4, ratio: 3.1, label: "Approval gate pattern", creator: "@quill_radar", multiplier: "3.1x", isBreakout: true },
-  // Baseline noise dots
-  { id: "bn_1", dayOffset: 1.8, ratio: 0.85, label: "Weekly note", creator: "@quill_radar", multiplier: "0.9x" },
-  { id: "bn_2", dayOffset: 3.6, ratio: 1.3, label: "Case recap", creator: "@capeopsweekly", multiplier: "1.3x" },
-  { id: "bn_3", dayOffset: 5.9, ratio: 0.45, label: "Status update", creator: "@frontdeskfixes", multiplier: "0.5x" },
-  { id: "bn_4", dayOffset: 8.1, ratio: 0.9, label: "Routine tip", creator: "@capeopsweekly", multiplier: "0.9x" },
-  { id: "bn_5", dayOffset: 11.4, ratio: 0.6, label: "Thread test", creator: "@quill_radar", multiplier: "0.6x" },
+const DEFAULT_PLAYBOOK: PlaybookRule[] = [
+  {
+    id: "pb_1",
+    title: "Quantified Proof Hooks",
+    lift: "+112% CTR",
+    channel: "LinkedIn",
+    summary:
+      "Lead with verified time/cost metrics (e.g., 15 hrs/week saved on FSCA/POPIA evidence packs) before naming AI models.",
+  },
+  {
+    id: "pb_2",
+    title: "Approval-Gate Trust Architecture",
+    lift: "2.1x Saves",
+    channel: "Newsletter",
+    summary:
+      "Show that every external email, post, or invoice stops at an operator sign-off drawer — eliminates compliance risk objections.",
+  },
+  {
+    id: "pb_3",
+    title: "30-Hour Model Window First Looks",
+    lift: "5.2x Reach",
+    channel: "X",
+    summary:
+      "Ship real operator examples inside the first 48 hours of major model releases instead of generic capability lists.",
+  },
+];
+
+const BREAKOUT_POINTS: (BreakoutPoint & { channel: ContentChannel })[] = [
+  { id: "bp_1", dayOffset: 1.2, ratio: 4.8, label: "Workflow teardown", creator: "@automateyourshop", multiplier: "4.8x", isBreakout: true, channel: "LinkedIn" },
+  { id: "bp_2", dayOffset: 2.1, ratio: 1.4, label: "POPIA checklist", creator: "@capeopsweekly", multiplier: "1.4x", channel: "LinkedIn" },
+  { id: "bp_3", dayOffset: 3.1, ratio: 3.8, label: "Audit pack demo", creator: "@frontdeskfixes", multiplier: "3.8x", isBreakout: true, channel: "X" },
+  { id: "bp_4", dayOffset: 4.0, ratio: 4.6, label: "Agent intake flow", creator: "@dentalmarketingdaily", multiplier: "4.6x", isBreakout: true, channel: "Newsletter" },
+  { id: "bp_5", dayOffset: 5.2, ratio: 0.7, label: "Tool round-up", creator: "@quill_radar", multiplier: "0.7x", channel: "Case Study" },
+  { id: "bp_6", dayOffset: 6.1, ratio: 1.1, label: "Pricing note", creator: "@capeopsweekly", multiplier: "1.1x", channel: "LinkedIn" },
+  { id: "bp_7", dayOffset: 7.4, ratio: 6.2, label: "Gemini 4 first look & skills", creator: "@automateyourshop", multiplier: "6.2x", isBreakout: true, channel: "LinkedIn" },
+  { id: "bp_8", dayOffset: 8.6, ratio: 5.2, label: "Gemini 4 evidence triage", creator: "@frontdeskfixes", multiplier: "5.2x", isBreakout: true, channel: "X" },
+  { id: "bp_9", dayOffset: 9.8, ratio: 5.2, label: "Practice automation first look", creator: "@dentalmarketingdaily", multiplier: "5.2x", isBreakout: true, channel: "Newsletter" },
+  { id: "bp_10", dayOffset: 10.9, ratio: 3.4, label: "Claude Code skills preview", creator: "@thelocalgrowthlab", multiplier: "3.4x", isBreakout: true, channel: "LinkedIn" },
+  { id: "bp_11", dayOffset: 12.1, ratio: 4.3, label: "Local-first agency stack", creator: "@automateyourshop", multiplier: "4.3x", isBreakout: true, channel: "LinkedIn" },
+  { id: "bp_12", dayOffset: 13.4, ratio: 3.1, label: "Approval gate pattern", creator: "@quill_radar", multiplier: "3.1x", isBreakout: true, channel: "Case Study" },
+  { id: "bn_1", dayOffset: 1.8, ratio: 0.85, label: "Weekly note", creator: "@quill_radar", multiplier: "0.9x", channel: "Case Study" },
+  { id: "bn_2", dayOffset: 3.6, ratio: 1.3, label: "Case recap", creator: "@capeopsweekly", multiplier: "1.3x", channel: "LinkedIn" },
+  { id: "bn_3", dayOffset: 5.9, ratio: 0.45, label: "Status update", creator: "@frontdeskfixes", multiplier: "0.5x", channel: "X" },
+  { id: "bn_4", dayOffset: 8.1, ratio: 0.9, label: "Routine tip", creator: "@capeopsweekly", multiplier: "0.9x", channel: "LinkedIn" },
+  { id: "bn_5", dayOffset: 11.4, ratio: 0.6, label: "Thread test", creator: "@quill_radar", multiplier: "0.6x", channel: "X" },
 ];
 
 const PLATFORMS = ["All platforms", "LinkedIn", "X", "Newsletter", "Case Study"] as const;
@@ -190,6 +232,16 @@ const CHANNELS: ContentChannel[] = [
   "X",
   "Blog",
 ];
+
+function readLabState() {
+  try {
+    const raw = localStorage.getItem(LAB_STORAGE_KEY);
+    if (raw) return JSON.parse(raw);
+  } catch {
+    // ignore
+  }
+  return null;
+}
 
 export function ContentModule({
   onOpenApprovals,
@@ -221,42 +273,29 @@ export function ContentModule({
   const [labQuery, setLabQuery] = useState("");
   const [labAnswer, setLabAnswer] = useState<string | null>(null);
 
-  const [sources, setSources] = useState<LabSource[]>(() => {
-    try {
-      const raw = localStorage.getItem(LAB_STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed.sources)) return parsed.sources;
-      }
-    } catch {
-      // ignore
-    }
-    return DEFAULT_SOURCES;
-  });
-
-  const [experiments, setExperiments] = useState<LabExperiment[]>(() => {
-    try {
-      const raw = localStorage.getItem(LAB_STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed.experiments)) return parsed.experiments;
-      }
-    } catch {
-      // ignore
-    }
-    return DEFAULT_EXPERIMENTS;
-  });
+  const initialLab = useMemo(() => readLabState(), []);
+  const [sources, setSources] = useState<LabSource[]>(() =>
+    Array.isArray(initialLab?.sources) ? initialLab.sources : DEFAULT_SOURCES
+  );
+  const [experiments, setExperiments] = useState<LabExperiment[]>(() =>
+    Array.isArray(initialLab?.experiments)
+      ? initialLab.experiments
+      : DEFAULT_EXPERIMENTS
+  );
+  const [playbook, setPlaybook] = useState<PlaybookRule[]>(() =>
+    Array.isArray(initialLab?.playbook) ? initialLab.playbook : DEFAULT_PLAYBOOK
+  );
 
   useEffect(() => {
     try {
       localStorage.setItem(
         LAB_STORAGE_KEY,
-        JSON.stringify({ sources, experiments })
+        JSON.stringify({ sources, experiments, playbook })
       );
     } catch {
       // ignore
     }
-  }, [sources, experiments]);
+  }, [sources, experiments, playbook]);
 
   const [selectedCreatorId, setSelectedCreatorId] = useState(
     sources[0]?.id || "src_1"
@@ -269,6 +308,7 @@ export function ContentModule({
   const [showNew, setShowNew] = useState(false);
   const [showAddSource, setShowAddSource] = useState(false);
   const [showLogTest, setShowLogTest] = useState(false);
+  const [showNewRule, setShowNewRule] = useState(false);
 
   // New content form
   const [title, setTitle] = useState("");
@@ -292,8 +332,15 @@ export function ContentModule({
   const [expResult, setExpResult] = useState("");
   const [expDelta, setExpDelta] = useState("+24%");
 
+  // New Playbook Rule form
+  const [ruleTitle, setRuleTitle] = useState("");
+  const [ruleLift, setRuleLift] = useState("+35% Saves");
+  const [ruleChannel, setRuleChannel] = useState<ContentChannel>("LinkedIn");
+  const [ruleSummary, setRuleSummary] = useState("");
+
   // Ideas / Content Studio state
   const [stageFilter, setStageFilter] = useState<string>("all");
+  const [quillPrompt, setQuillPrompt] = useState("");
   const [generating, setGenerating] = useState(false);
 
   useEffect(() => {
@@ -322,12 +369,44 @@ export function ContentModule({
     }
   }, [active?.id, active?.updatedAt]);
 
-  const unreadRadarCount = sources.filter((s) => s.unread).length || 2;
+  const unreadRadarCount = sources.filter((s) => s.unread).length;
   const activePlatform = PLATFORMS[platformIdx];
 
+  const platformFilteredSources = useMemo(() => {
+    if (activePlatform === "All platforms") return sources;
+    const match = sources.filter((s) => s.channel === activePlatform);
+    return match.length ? match : sources;
+  }, [sources, activePlatform]);
+
+  const platformFilteredPoints = useMemo(() => {
+    if (activePlatform === "All platforms") return BREAKOUT_POINTS;
+    return BREAKOUT_POINTS.filter((p) => p.channel === activePlatform);
+  }, [activePlatform]);
+
+  const kpiStats = useMemo(() => {
+    const breakoutsCount = platformFilteredPoints.filter((p) => p.isBreakout).length;
+    const totalPoints = platformFilteredPoints.length;
+    const ratioMap: Record<string, { val: string; delta: string; n: number; bDelta: string }> = {
+      "All platforms": { val: "1.4x", delta: "+18%", n: 7, bDelta: "-2" },
+      LinkedIn: { val: "1.7x", delta: "+24%", n: 5, bDelta: "+1" },
+      X: { val: "1.2x", delta: "+9%", n: 4, bDelta: "-1" },
+      Newsletter: { val: "1.5x", delta: "+14%", n: 3, bDelta: "0" },
+      "Case Study": { val: "1.1x", delta: "+6%", n: 2, bDelta: "-1" },
+    };
+    const meta = ratioMap[activePlatform] || ratioMap["All platforms"];
+    return {
+      ...meta,
+      breakoutsCount: activePlatform === "All platforms" ? 6 : breakoutsCount,
+      trackedCount: activePlatform === "All platforms" ? 9 : totalPoints,
+    };
+  }, [activePlatform, platformFilteredPoints]);
+
   const activeCreator = useMemo(
-    () => sources.find((s) => s.id === selectedCreatorId) || sources[0],
-    [sources, selectedCreatorId]
+    () =>
+      platformFilteredSources.find((s) => s.id === selectedCreatorId) ||
+      platformFilteredSources[0] ||
+      sources[0],
+    [platformFilteredSources, sources, selectedCreatorId]
   );
 
   const briefContent = useMemo(() => {
@@ -335,7 +414,8 @@ export function ContentModule({
       return {
         headline:
           "Gemini 4 opened a window 30 hours ago; 2 tracked creators covered it, first looks broke out.",
-        line1: "Your last post ran at 0.6x your normal, inside your usual swing.",
+        line1:
+          "Your last post ran at 0.6x your normal, inside your usual swing.",
         line2: `${workspace.content.length} ideas are grounded and waiting for a script.`,
       };
     }
@@ -343,14 +423,16 @@ export function ContentModule({
       return {
         headline:
           "90-day niche momentum shifted toward verifiable ROI teardowns and approval-gated AI ops.",
-        line1: "Posts citing exact operator hours saved (+10–15 hrs/wk) averaged 1.4x your baseline.",
+        line1:
+          "Posts citing exact operator hours saved (+10–15 hrs/wk) averaged 1.4x your baseline.",
         line2: `${workspace.content.length} ideas are grounded and waiting for a script.`,
       };
     }
     return {
       headline:
         "Gemini 4 opened a window 30 hours ago; 2 tracked creators covered it, first looks broke out.",
-      line1: "Your last post ran at 0.6x your normal, inside your usual swing.",
+      line1:
+        "Your last post ran at 0.6x your normal, inside your usual swing.",
       line2: `${workspace.content.length} ideas are grounded and waiting for a script.`,
     };
   }, [dateRange, workspace.content.length]);
@@ -361,7 +443,8 @@ export function ContentModule({
       handle: "automateyourshop",
       score: "6.2x",
       channel: "LinkedIn" as ContentChannel,
-      title: "Gemini 4 multi-PDF compliance triage benchmark (with 1-click sign-off)",
+      title:
+        "Gemini 4 multi-PDF compliance triage benchmark (with 1-click sign-off)",
     },
     {
       num: 2,
@@ -381,10 +464,18 @@ export function ContentModule({
 
   async function handleRunNow() {
     setRunningSync(true);
-    await new Promise((r) => setTimeout(r, 600));
+    const quill =
+      workspace.agents.find((a) => a.department === "content") ||
+      workspace.agents[0];
+    if (quill) {
+      await chatAgent(
+        quill.id,
+        `Analyze today's Content Lab creator radar across ${sources.length} sources (${activePlatform}) and surface the strongest post opportunity.`
+      );
+    }
     setSyncedText("Synced just now");
     setRunningSync(false);
-    notify("Content Lab synced with creator radar & Brain");
+    notify("Content Lab synced with Quill & creator radar");
   }
 
   async function handleAskLab(e: React.FormEvent) {
@@ -400,7 +491,7 @@ export function ContentModule({
     const citation =
       brainHits[0]?.title || workspace.knowledge[0]?.title || "Knowledge Brain";
     setLabAnswer(
-      `Lab Synthesis for "${q}": Cross-referencing ${sources.length} tracked creators and "${citation}", the highest-leverage format right now is a real-examples breakdown pairing Claude Code skills / Gemini 4 workflows with a concrete Approval Gate proof point. Click "Make this" to open a draft in Ideas.`
+      `Lab Synthesis for "${q}" (${activePlatform}): Cross-referencing ${platformFilteredSources.length} tracked creators and "${citation}", the highest-leverage format right now is a real-examples teardown pairing Claude Code skills / Gemini 4 workflows with a concrete Approval Gate proof point.`
     );
 
     const quill =
@@ -492,17 +583,39 @@ export function ContentModule({
     notify("Experiment logged to Content Ledger");
   }
 
-  async function handleAskQuill() {
+  function handleAddRule(e: React.FormEvent) {
+    e.preventDefault();
+    if (!ruleTitle.trim() || !ruleSummary.trim()) return;
+    setPlaybook((prev) => [
+      {
+        id: uid("pb"),
+        title: ruleTitle.trim(),
+        lift: ruleLift.trim() || "Tested",
+        channel: ruleChannel,
+        summary: ruleSummary.trim(),
+      },
+      ...prev,
+    ]);
+    setRuleTitle("");
+    setRuleSummary("");
+    setShowNewRule(false);
+    notify("Playbook rule saved");
+  }
+
+  async function handleAskQuill(e?: React.FormEvent) {
+    if (e) e.preventDefault();
     const quill =
       workspace.agents.find((a) => a.department === "content") ||
       workspace.agents[0];
     if (!quill || generating) return;
     setGenerating(true);
-    await chatAgent(
-      quill.id,
-      `Write a LinkedIn post based on our Knowledge Brain offers and compliance workflow wins`
-    );
+    const topic =
+      quillPrompt.trim() ||
+      "Write a LinkedIn post based on our Knowledge Brain offers and compliance workflow wins";
+    setQuillPrompt("");
+    await chatAgent(quill.id, topic);
     setGenerating(false);
+    notify("Quill generated a draft & queued review");
   }
 
   async function handleRequestPublish() {
@@ -537,21 +650,23 @@ export function ContentModule({
       ? workspace.content
       : workspace.content.filter((c) => c.stage === stageFilter);
 
-  const creatorNodes: CreatorNodeItem[] = sources.slice(0, 7).map((s) => ({
-    id: s.id,
-    handle: s.handle,
-    name: s.name,
-    niche: s.niche,
-    x: s.x,
-    y: s.y,
-    reach: s.reach,
-    signal: s.signal,
-    featured: s.featured,
-  }));
+  const creatorNodes: CreatorNodeItem[] = platformFilteredSources
+    .slice(0, 7)
+    .map((s) => ({
+      id: s.id,
+      handle: s.handle,
+      name: s.name,
+      niche: s.niche,
+      x: s.x,
+      y: s.y,
+      reach: s.reach,
+      signal: s.signal,
+      featured: s.featured,
+    }));
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-      {/* Top Row: Heading + Pill Tabs + Synced + Ask the Lab */}
+      {/* Top Row */}
       <div
         style={{
           display: "flex",
@@ -590,7 +705,7 @@ export function ContentModule({
             {(
               [
                 ["today", "Today", null],
-                ["radar", "Radar", unreadRadarCount],
+                ["radar", "Radar", unreadRadarCount || null],
                 ["breakouts", "Breakouts", null],
                 ["playbook", "Playbook", null],
                 ["ideas", "Ideas", workspace.content.length],
@@ -707,7 +822,7 @@ export function ContentModule({
         </div>
       </div>
 
-      {/* Compact Action Strip */}
+      {/* Action Strip */}
       <div
         style={{
           display: "flex",
@@ -734,8 +849,8 @@ export function ContentModule({
         </button>
         <button
           className="btn btn-ghost btn-sm"
-          onClick={() => setShowNew(true)}
-          title="Quick actions"
+          onClick={() => setShowNewRule(true)}
+          title="Add playbook rule"
         >
           <Plus size={13} />
           <ChevronDown size={12} />
@@ -745,9 +860,7 @@ export function ContentModule({
       {/* TAB: TODAY */}
       {tab === "today" && (
         <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-          {/* 4-column Lab Bento matching screenshot */}
           <div className="lab-bento">
-            {/* Left pair wrapped cleanly in grid columns 1 & 2 with shared footer platform switcher */}
             <div
               style={{
                 gridColumn: "span 2",
@@ -757,7 +870,7 @@ export function ContentModule({
               }}
             >
               <div className="grid-2" style={{ flex: 1 }}>
-                {/* Card 1: Your posts vs your normal */}
+                {/* Card 1 */}
                 <div
                   className="card"
                   style={{
@@ -780,19 +893,21 @@ export function ContentModule({
                       gap: 10,
                     }}
                   >
-                    <DotMatrixGraphic value="1.4x" height={42} />
-                    <span className="pill pill-ok tabular">+18%</span>
+                    <DotMatrixGraphic value={kpiStats.val} height={42} />
+                    <span className="pill pill-ok tabular">
+                      {kpiStats.delta}
+                    </span>
                   </div>
                   <DotCompareBar
                     leftLabel="last 30d"
                     rightLabel="this 30d"
-                    countText="n 7"
+                    countText={`n ${kpiStats.n}`}
                     leftFilled={6}
                     rightFilled={9}
                   />
                 </div>
 
-                {/* Card 2: Breakouts in your niche */}
+                {/* Card 2 */}
                 <div
                   className="card"
                   style={{
@@ -815,23 +930,27 @@ export function ContentModule({
                       gap: 10,
                     }}
                   >
-                    <DotMatrixGraphic value="6" height={42} />
-                    <span className="pill pill-err tabular">-2</span>
+                    <DotMatrixGraphic
+                      value={`${kpiStats.breakoutsCount}`}
+                      height={42}
+                    />
+                    <span className="pill pill-err tabular">
+                      {kpiStats.bDelta}
+                    </span>
                     <span style={{ fontSize: 12, color: "var(--g-muted)" }}>
-                      of 9 tracked posts
+                      of {kpiStats.trackedCount} tracked posts
                     </span>
                   </div>
                   <DotCompareBar
                     leftLabel="last wk"
                     rightLabel="this wk"
-                    countText="n 9"
+                    countText={`n ${kpiStats.trackedCount}`}
                     leftFilled={8}
                     rightFilled={6}
                   />
                 </div>
               </div>
 
-              {/* Platform selector strip under the two KPI cards */}
               <div
                 style={{
                   display: "flex",
@@ -869,7 +988,7 @@ export function ContentModule({
               </div>
             </div>
 
-            {/* Card 3: Creator network (Luminous Blue-Teal Pool) */}
+            {/* Card 3: Creator network */}
             <div
               className="card card-pool"
               style={{
@@ -921,7 +1040,7 @@ export function ContentModule({
               </div>
             </div>
 
-            {/* Card 4: Breakouts (Luminous Blue-Teal Pool + Log Scatterplot + WINDOW + Make this) */}
+            {/* Card 4: Breakouts */}
             <div
               className="card card-pool"
               style={{
@@ -934,7 +1053,7 @@ export function ContentModule({
               <div style={{ fontSize: 13.5, fontWeight: 550 }}>Breakouts</div>
 
               <BreakoutsScatterplot
-                points={BREAKOUT_POINTS}
+                points={platformFilteredPoints}
                 selectedId={selectedBreakout.id}
                 onSelect={setSelectedBreakout}
               />
@@ -973,7 +1092,9 @@ export function ContentModule({
                       handleMakeBreakout(
                         "Real Examples: Claude Code Skills for Agency Ops",
                         `# Window Brief: ${selectedBreakout.label}\n\nNo tracked creator has published real client examples yet — 13-day first-mover window.\n\n## Outline\n1. Real compliance triage skill workflow in AgentcyOS\n2. 1-click Approval Gate screenshot (no autonomous risk)\n3. Before/after operator hours saved (15 hrs/wk -> 45 mins)\n\nCTA: Comment "SKILLS" for our 14-day pilot playbook.`,
-                        "LinkedIn"
+                        activePlatform === "All platforms"
+                          ? "LinkedIn"
+                          : (activePlatform as ContentChannel)
                       )
                     }
                   >
@@ -1073,7 +1194,6 @@ export function ContentModule({
               </div>
             )}
 
-            {/* Numbered creator-performance inline strip matching screenshot */}
             <div
               style={{
                 display: "flex",
@@ -1136,14 +1256,29 @@ export function ContentModule({
         >
           <div className="card-header" style={{ marginBottom: 0 }}>
             <span className="card-title">
-              Tracked Creator Radar ({sources.length})
+              Tracked Creator Radar ({sources.length}) · {unreadRadarCount}{" "}
+              unread
             </span>
-            <button
-              className="btn btn-primary btn-sm"
-              onClick={() => setShowAddSource(true)}
-            >
-              <Plus size={13} /> Add source
-            </button>
+            <div style={{ display: "flex", gap: 8 }}>
+              {unreadRadarCount > 0 && (
+                <button
+                  className="btn btn-sm"
+                  onClick={() =>
+                    setSources((prev) =>
+                      prev.map((s) => ({ ...s, unread: false }))
+                    )
+                  }
+                >
+                  <CheckCheck size={13} /> Mark all read
+                </button>
+              )}
+              <button
+                className="btn btn-primary btn-sm"
+                onClick={() => setShowAddSource(true)}
+              >
+                <Plus size={13} /> Add source
+              </button>
+            </div>
           </div>
           <div style={{ display: "grid", gap: 10 }}>
             {sources.map((src) => (
@@ -1156,6 +1291,9 @@ export function ContentModule({
                   alignItems: "center",
                   gap: 12,
                   flexWrap: "wrap",
+                  borderColor: src.unread
+                    ? "rgba(var(--g-accent-rgb), 0.35)"
+                    : undefined,
                 }}
               >
                 <div>
@@ -1165,6 +1303,7 @@ export function ContentModule({
                       gap: 8,
                       alignItems: "center",
                       marginBottom: 4,
+                      flexWrap: "wrap",
                     }}
                   >
                     <span style={{ fontWeight: 600, color: "var(--g-accent)" }}>
@@ -1173,12 +1312,27 @@ export function ContentModule({
                     <span style={{ fontWeight: 550 }}>{src.name}</span>
                     <span className="pill">{src.channel}</span>
                     <span className="pill">{src.niche}</span>
+                    {src.unread && <span className="pill pill-gold">New</span>}
                   </div>
                   <div style={{ fontSize: 12.5, color: "var(--g-muted)" }}>
                     {src.signal}
                   </div>
                 </div>
                 <div style={{ display: "flex", gap: 6 }}>
+                  {src.unread && (
+                    <button
+                      className="btn btn-ghost btn-sm"
+                      onClick={() =>
+                        setSources((prev) =>
+                          prev.map((x) =>
+                            x.id === src.id ? { ...x, unread: false } : x
+                          )
+                        )
+                      }
+                    >
+                      Mark read
+                    </button>
+                  )}
                   <button
                     className="btn btn-sm"
                     onClick={() =>
@@ -1217,7 +1371,7 @@ export function ContentModule({
               <span className="pill">Last 7 days highlighted</span>
             </div>
             <BreakoutsScatterplot
-              points={BREAKOUT_POINTS}
+              points={platformFilteredPoints}
               selectedId={selectedBreakout.id}
               onSelect={setSelectedBreakout}
             />
@@ -1227,39 +1381,41 @@ export function ContentModule({
             style={{ display: "flex", flexDirection: "column", gap: 10 }}
           >
             <div className="card-title">Detected Windows</div>
-            {BREAKOUT_POINTS.filter((b) => b.isBreakout).map((b) => (
-              <div
-                key={b.id}
-                className="item-card"
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                  gap: 10,
-                }}
-              >
-                <div>
-                  <div style={{ fontWeight: 600, fontSize: 13.5 }}>
-                    {b.label}
-                  </div>
-                  <div style={{ fontSize: 12, color: "var(--g-muted)" }}>
-                    {b.creator} · {b.multiplier} above baseline
-                  </div>
-                </div>
-                <button
-                  className="btn btn-primary btn-sm"
-                  onClick={() =>
-                    handleMakeBreakout(
-                      b.label,
-                      `Breakout window (${b.multiplier}) spotted via ${b.creator}.\n\nDraft outline:\n1. Hook\n2. Proof\n3. CTA`,
-                      "LinkedIn"
-                    )
-                  }
+            {platformFilteredPoints
+              .filter((b) => b.isBreakout)
+              .map((b) => (
+                <div
+                  key={b.id}
+                  className="item-card"
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    gap: 10,
+                  }}
                 >
-                  Make this
-                </button>
-              </div>
-            ))}
+                  <div>
+                    <div style={{ fontWeight: 600, fontSize: 13.5 }}>
+                      {b.label}
+                    </div>
+                    <div style={{ fontSize: 12, color: "var(--g-muted)" }}>
+                      {b.creator} · {b.multiplier} above baseline · {b.channel}
+                    </div>
+                  </div>
+                  <button
+                    className="btn btn-primary btn-sm"
+                    onClick={() =>
+                      handleMakeBreakout(
+                        b.label,
+                        `Breakout window (${b.multiplier}) spotted via ${b.creator}.\n\nDraft outline:\n1. Hook\n2. Proof\n3. CTA`,
+                        b.channel
+                      )
+                    }
+                  >
+                    Make this
+                  </button>
+                </div>
+              ))}
           </div>
         </div>
       )}
@@ -1271,32 +1427,76 @@ export function ContentModule({
             className="card"
             style={{ display: "flex", flexDirection: "column", gap: 10 }}
           >
-            <div className="card-title">Winning Agency Content Playbook</div>
-            <div className="item-card">
-              <div style={{ fontWeight: 600, marginBottom: 4 }}>
-                1. Quantified Proof Hooks (+112% CTR)
-              </div>
-              <p style={{ fontSize: 13, color: "var(--g-muted)" }}>
-                Lead with verified time/cost metrics (e.g., 15 hrs/week saved on
-                FSCA/POPIA evidence packs) before naming AI models.
-              </p>
+            <div className="card-header" style={{ marginBottom: 0 }}>
+              <span className="card-title">
+                Agency Content Playbook ({playbook.length})
+              </span>
+              <button
+                className="btn btn-primary btn-sm"
+                onClick={() => setShowNewRule(true)}
+              >
+                <Plus size={13} /> Add Rule
+              </button>
             </div>
-            <div className="item-card">
-              <div style={{ fontWeight: 600, marginBottom: 4 }}>
-                2. Approval-Gate Trust Architecture
+            {playbook.map((rule) => (
+              <div key={rule.id} className="item-card">
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    marginBottom: 4,
+                  }}
+                >
+                  <div style={{ fontWeight: 600 }}>{rule.title}</div>
+                  <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                    <span className="pill pill-ok">{rule.lift}</span>
+                    <span className="pill">{rule.channel}</span>
+                  </div>
+                </div>
+                <p
+                  style={{
+                    fontSize: 13,
+                    color: "var(--g-muted)",
+                    marginBottom: 8,
+                  }}
+                >
+                  {rule.summary}
+                </p>
+                <div style={{ display: "flex", gap: 6 }}>
+                  <button
+                    className="btn btn-sm"
+                    onClick={() =>
+                      handleMakeBreakout(
+                        `${rule.title} — Post Draft`,
+                        `Applying Playbook Rule: ${rule.title} (${rule.lift})\n\n${rule.summary}\n\nDraft:\n- `,
+                        rule.channel
+                      )
+                    }
+                  >
+                    Make this
+                  </button>
+                  <button
+                    className="btn btn-ghost btn-sm"
+                    onClick={() =>
+                      setPlaybook((prev) =>
+                        prev.filter((r) => r.id !== rule.id)
+                      )
+                    }
+                  >
+                    <Trash2 size={13} />
+                  </button>
+                </div>
               </div>
-              <p style={{ fontSize: 13, color: "var(--g-muted)" }}>
-                Show that every external email, post, or invoice stops at an
-                operator sign-off drawer — eliminates compliance risk objections.
-              </p>
-            </div>
+            ))}
           </div>
+
           <div
             className="card"
             style={{ display: "flex", flexDirection: "column", gap: 10 }}
           >
             <div className="card-title">Grounded Knowledge Brain Rules</div>
-            {workspace.knowledge.slice(0, 4).map((doc) => (
+            {workspace.knowledge.slice(0, 5).map((doc) => (
               <div key={doc.id} className="item-card">
                 <div style={{ fontWeight: 600, fontSize: 13 }}>{doc.title}</div>
                 <div style={{ fontSize: 11.5, color: "var(--g-dim)" }}>
@@ -1308,7 +1508,7 @@ export function ContentModule({
         </div>
       )}
 
-      {/* TAB: IDEAS (Full Content Studio & Quill Editor) */}
+      {/* TAB: IDEAS */}
       {tab === "ideas" && (
         <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
           <div
@@ -1343,22 +1543,38 @@ export function ContentModule({
               ))}
             </div>
 
-            <div style={{ display: "flex", gap: 8 }}>
+            <form
+              onSubmit={handleAskQuill}
+              style={{
+                display: "flex",
+                gap: 8,
+                flex: "1 1 320px",
+                justifyContent: "flex-end",
+              }}
+            >
+              <input
+                className="input"
+                style={{ maxWidth: 260, padding: "5px 11px", fontSize: 12.5 }}
+                value={quillPrompt}
+                onChange={(e) => setQuillPrompt(e.target.value)}
+                placeholder="Topic for Quill to draft..."
+              />
               <button
+                type="submit"
                 className="btn btn-sm"
-                onClick={handleAskQuill}
                 disabled={generating}
               >
                 <Sparkles size={14} />
                 {generating ? "Drafting…" : "Generate via Quill"}
               </button>
               <button
+                type="button"
                 className="btn btn-primary btn-sm"
                 onClick={() => setShowNew(true)}
               >
                 <Plus size={14} /> New Piece
               </button>
-            </div>
+            </form>
           </div>
 
           <div className="split-pane">
@@ -1430,15 +1646,16 @@ export function ContentModule({
                   <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                     <button
                       className="btn btn-sm"
-                      onClick={() =>
-                        updateContent(active.id, {
+                      onClick={async () => {
+                        await updateContent(active.id, {
                           title: edTitle,
                           body: edBody,
                           channel: edChannel,
                           stage: edStage,
                           targetDate: edDate,
-                        })
-                      }
+                        });
+                        notify("Draft saved");
+                      }}
                     >
                       Save Draft
                     </button>
@@ -1582,7 +1799,9 @@ export function ContentModule({
                         {exp.result}
                       </td>
                       <td>
-                        <span className="pill pill-ok tabular">{exp.delta}</span>
+                        <span className="pill pill-ok tabular">
+                          {exp.delta}
+                        </span>
                       </td>
                     </tr>
                   ))}
@@ -1650,7 +1869,9 @@ export function ContentModule({
             style={{ display: "grid", gap: 12 }}
           >
             <div className="card-header" style={{ marginBottom: 0 }}>
-              <h2 style={{ fontSize: 16, fontWeight: 600 }}>New Content Idea</h2>
+              <h2 style={{ fontSize: 16, fontWeight: 600 }}>
+                New Content Idea
+              </h2>
               <button
                 type="button"
                 className="btn btn-ghost btn-sm"
@@ -1904,6 +2125,88 @@ export function ContentModule({
               </button>
               <button type="submit" className="btn btn-primary">
                 Save to Ledger
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* MODAL: New Playbook Rule */}
+      {showNewRule && (
+        <div className="modal-backdrop" onClick={() => setShowNewRule(false)}>
+          <form
+            className="modal-box"
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={handleAddRule}
+            style={{ display: "grid", gap: 12 }}
+          >
+            <div className="card-header" style={{ marginBottom: 0 }}>
+              <h2 style={{ fontSize: 16, fontWeight: 600 }}>
+                Add Playbook Rule
+              </h2>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => setShowNewRule(false)}
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <div>
+              <label className="label">Rule Title</label>
+              <input
+                required
+                className="input"
+                value={ruleTitle}
+                onChange={(e) => setRuleTitle(e.target.value)}
+              />
+            </div>
+            <div className="grid-2">
+              <div>
+                <label className="label">Observed Lift</label>
+                <input
+                  className="input"
+                  value={ruleLift}
+                  onChange={(e) => setRuleLift(e.target.value)}
+                />
+              </div>
+              <div>
+                <label className="label">Channel</label>
+                <select
+                  className="select"
+                  value={ruleChannel}
+                  onChange={(e) =>
+                    setRuleChannel(e.target.value as ContentChannel)
+                  }
+                >
+                  {CHANNELS.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+            <div>
+              <label className="label">Rule Summary</label>
+              <textarea
+                required
+                className="textarea"
+                rows={4}
+                value={ruleSummary}
+                onChange={(e) => setRuleSummary(e.target.value)}
+              />
+            </div>
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => setShowNewRule(false)}
+              >
+                Cancel
+              </button>
+              <button type="submit" className="btn btn-primary">
+                Save Rule
               </button>
             </div>
           </form>
